@@ -74,16 +74,18 @@
     // Each link mesh is placed from core/g1.js forward kinematics every frame; only arms and fingers move.
     scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1f1d, 0.45));
     const G = CR.g1, GM = CR.G1_MODEL;
-    // G1 finish, following the URDF's own two-tone (rgba 1 = covers, 0.7 = structure): satin light covers,
-    // titanium-grey structure, dark anodised waist/wrist housings, rubberised dark fingers, gloss-black visor
-    const shell = new THREE.MeshPhysicalMaterial({ color: 0xbfc3c7, roughness: 0.4, metalness: 0.1, clearcoat: 0.45, clearcoatRoughness: 0.3 });
-    const titanium = new THREE.MeshPhysicalMaterial({ color: 0x8e949b, roughness: 0.32, metalness: 0.75, clearcoat: 0.15 });
-    const dark = new THREE.MeshPhysicalMaterial({ color: 0x2b2e33, roughness: 0.42, metalness: 0.7, clearcoat: 0.2 });
-    const rubber = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.85 });
-    // one finger material per hand, so the hand the policy is using can glow (left = L_*, right = R_* links)
-    const fingerMat = { left: rubber.clone(), right: rubber.clone() };
-    const ACTIVE_GLOW = 0x2f6f10;
-    const DARK_LINK = /waist|wrist_roll|wrist_yaw/, FINGER_LINK = /_(thumb|index|middle|ring|pinky)_/;
+    // G1 finish, matched part by part to Unitree's official product photos: satin brushed-aluminium shells
+    // (arms, thighs, shins, torso), matte black actuators and structure (pelvis, waist, hip joints, wrist mount,
+    // feet), whole Dex hand in matte black (palm and fingers), gloss-black face visor.
+    const silver = new THREE.MeshPhysicalMaterial({ color: 0xc6c9d1, roughness: 0.44, metalness: 0.62, clearcoat: 0.2, clearcoatRoughness: 0.55 });
+    const black = new THREE.MeshPhysicalMaterial({ color: 0x1b1c1f, roughness: 0.55, metalness: 0.3, clearcoat: 0.1, clearcoatRoughness: 0.6 });
+    const handBlack = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.72, metalness: 0.08 });
+    // one hand material per side, so the hand the policy is using can glow (left = L_*, right = R_* links)
+    const handMat = { left: handBlack.clone(), right: handBlack.clone() };
+    const ACTIVE_GLOW = 0x0c2405; // a faint green tint: marks the active hand without hiding its detail
+    const HAND_LINK = /^[LR]_/;
+    const BLACK_LINK = /^(pelvis|pelvis_contour_link|waist_yaw_link|waist_roll_link|.*_hip_pitch_link|.*_hip_roll_link|.*_wrist_yaw_link|.*_ankle_roll_link)$/;
+    const partMaterial = (link) => (link === 'head_link' ? visor : HAND_LINK.test(link) ? handMat[link[0] === 'L' ? 'left' : 'right'] : BLACK_LINK.test(link) ? black : silver);
     const visor = new THREE.MeshPhysicalMaterial({ color: 0x050607, roughness: 0.08, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03 });
     const b64 = (s) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)).buffer;
     const geoCache = {};
@@ -99,8 +101,7 @@
     const linkMeshes = [];
     for (const [link, vis] of Object.entries(GM.urdf.links)) {
       if (!vis) continue;
-      const material = link === 'head_link' ? visor : FINGER_LINK.test(link) ? fingerMat[link[0] === 'L' ? 'left' : 'right'] : DARK_LINK.test(link) ? dark : vis.rgba[0] < 0.85 ? titanium : shell;
-      const mesh = new THREE.Mesh(geometry(vis.mesh), material);
+      const mesh = new THREE.Mesh(geometry(vis.mesh), partMaterial(link));
       mesh.matrixAutoUpdate = false;
       mesh.castShadow = mesh.receiveShadow = true;
       scene.add(mesh);
@@ -197,7 +198,7 @@
       });
       syncG1(ep.robot, ep.world);
       const active = ep.lastCall && ep.lastCall.meta.task && ep.lastCall.meta.task.arm;
-      for (const side of ['left', 'right']) fingerMat[side].emissive.setHex(side === active ? ACTIVE_GLOW : 0x000000);
+      for (const side of ['left', 'right']) handMat[side].emissive.setHex(side === active ? ACTIVE_GLOW : 0x000000);
       if (ep.lastCall !== lastCall) {
         lastCall = ep.lastCall;
         syncTrace(ep.lastCall);
