@@ -59,7 +59,8 @@
     $('m-calls').textContent = ep.policyCalls;
     $('m-lat').textContent = m ? m.latencyMs.toFixed(2) + ' ms' : '—';
     $('m-phase').textContent = m ? m.phase : '—';
-    $('m-task').textContent = m && m.task ? `${m.task.color} / ${m.task.arm} arm` : '—';
+    // the default camera faces the robot, so its left hand is on the right of the screen
+    $('m-task').textContent = m && m.task ? `${m.task.color} · robot's ${m.task.arm} hand (${m.task.arm === 'left' ? 'right' : 'left'} of screen, glowing)` : '—';
     const placed = ep.world.cubes.filter((c) => ep.plan.includes(c.color) && CR.world.cubeInBin(ep.world, c)).length;
     $('m-placed').textContent = `${placed} / ${ep.plan.length}`;
   }

@@ -80,6 +80,9 @@
     const titanium = new THREE.MeshPhysicalMaterial({ color: 0x8e949b, roughness: 0.32, metalness: 0.75, clearcoat: 0.15 });
     const dark = new THREE.MeshPhysicalMaterial({ color: 0x2b2e33, roughness: 0.42, metalness: 0.7, clearcoat: 0.2 });
     const rubber = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.85 });
+    // one finger material per hand, so the hand the policy is using can glow (left = L_*, right = R_* links)
+    const fingerMat = { left: rubber.clone(), right: rubber.clone() };
+    const ACTIVE_GLOW = 0x2f6f10;
     const DARK_LINK = /waist|wrist_roll|wrist_yaw/, FINGER_LINK = /_(thumb|index|middle|ring|pinky)_/;
     const visor = new THREE.MeshPhysicalMaterial({ color: 0x050607, roughness: 0.08, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03 });
     const b64 = (s) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)).buffer;
@@ -96,7 +99,7 @@
     const linkMeshes = [];
     for (const [link, vis] of Object.entries(GM.urdf.links)) {
       if (!vis) continue;
-      const material = link === 'head_link' ? visor : FINGER_LINK.test(link) ? rubber : DARK_LINK.test(link) ? dark : vis.rgba[0] < 0.85 ? titanium : shell;
+      const material = link === 'head_link' ? visor : FINGER_LINK.test(link) ? fingerMat[link[0] === 'L' ? 'left' : 'right'] : DARK_LINK.test(link) ? dark : vis.rgba[0] < 0.85 ? titanium : shell;
       const mesh = new THREE.Mesh(geometry(vis.mesh), material);
       mesh.matrixAutoUpdate = false;
       mesh.castShadow = mesh.receiveShadow = true;
@@ -193,6 +196,8 @@
         if (c.rot) cubeMeshes[i].quaternion.set(c.rot.x, c.rot.y, c.rot.z, c.rot.w); // physics orientation
       });
       syncG1(ep.robot, ep.world);
+      const active = ep.lastCall && ep.lastCall.meta.task && ep.lastCall.meta.task.arm;
+      for (const side of ['left', 'right']) fingerMat[side].emissive.setHex(side === active ? ACTIVE_GLOW : 0x000000);
       if (ep.lastCall !== lastCall) {
         lastCall = ep.lastCall;
         syncTrace(ep.lastCall);
