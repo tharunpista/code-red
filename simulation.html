@@ -65,6 +65,8 @@ footer{margin-top:16px;color:var(--muted);font-size:12px}
           <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
         </div>
         <div class="row"><button id="record">Record episode (WebM)</button></div>
+        <div class="row"><button id="bump" disabled>Bump the grasp</button><button id="throwBack" disabled>Throw a sorted cube back</button></div>
+        <div class="mono">Drag any free cube in the 3D view to move it</div>
         <div class="mono">plan (from language): <span id="plan">—</span></div>
       </div>
       <div class="card" style="margin-top:14px">
@@ -116,6 +118,7 @@ footer{margin-top:16px;color:var(--muted);font-size:12px}
 <script src="core/robot.js"></script>
 <script src="core/fake-groot.js"></script>
 <script src="core/runner.js"></script>
+<script src="core/interact.js"></script>
 <script src="assets/g1/g1-model.js"></script>
 <script src="core/g1.js"></script>
 <script src="ui/viewer.js"></script>

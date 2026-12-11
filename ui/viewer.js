@@ -207,9 +207,28 @@
       controls.update();
       renderer.render(scene, camera);
     }
+    // Pointer picking for drag-and-drop disturbances (indices match world.cubes).
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    function aim(clientX, clientY) {
+      const r = renderer.domElement.getBoundingClientRect();
+      ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+    }
+    function pickCube(clientX, clientY) {
+      aim(clientX, clientY);
+      const hit = ray.intersectObjects(cubeMeshes, false)[0];
+      return hit ? cubeMeshes.indexOf(hit.object) : -1;
+    }
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(T.top + W.CUBE / 2));
+    function tablePoint(clientX, clientY) {
+      aim(clientX, clientY);
+      const p = ray.ray.intersectPlane(dragPlane, new THREE.Vector3());
+      return p ? { x: p.x, z: p.z } : null;
+    }
+    const setOrbit = (on) => (controls.enabled = !!on);
     resize();
     addEventListener('resize', resize);
-    return { sync, render, canvas: renderer.domElement };
+    return { sync, render, canvas: renderer.domElement, pickCube, tablePoint, setOrbit };
   }
 
   CR.viewer = { init };

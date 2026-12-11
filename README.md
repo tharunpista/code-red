@@ -56,6 +56,15 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 - **Fingers:** in the 3D view each Inspire finger curls until it touches the held cube, then stops, so fingers never pass through it.
 - **Not modelled:** the hand itself does not push free cubes, and grasp success is still the distance check (`graspTol`), not friction.
 
+## Live interaction
+
+`core/interact.js` lets a judge disturb a running episode on `simulation.html`; the policy re-observes and recovers on its own. Disturbances are seeded (episode seed plus a disturbance counter) and logged as `disturbance` events.
+
+- **Bump the grasp:** knocks the held cube out of the hand with a ~0.5 m/s sideways push, a 0.4 m/s pop and some spin. It never knocks the cube backward, because behind the bins is out of the G1's reach. In a 600-run sweep (200 seeds × 3 bump timings) the robot recovered in 598; the other 2 cubes left the table.
+- **Throw a sorted cube back:** tosses a cube from its bin onto a free spot of the spawn area. A finished (successful) episode resumes with 15 s more time and logs a `resume` event. A failed episode can't be revived.
+- **Drag a cube:** drag any cube the robot is not holding in the 3D view; it is carried above the bin walls and dropped as a free body when you let go (release speed capped at 0.4 m/s). Dropping it after a success reopens the episode. The policy cannot see or grasp a cube while you hold it.
+- **Table depth:** the table now extends 19 cm behind the bins (0.84 × 0.54 m). With the old 5 cm, a cube dropped on a bin's back rim toppled off the table (96 of 676 test drops); now 0 of 676 do.
+
 ## What is real and what is mock
 
 | Part | Status |
@@ -117,6 +126,7 @@ core/physics.js      rigid-body cube physics (gravity, friction, restitution, tu
 core/robot.js        FK/IK, limits, 43-D action layout
 core/fake-groot.js   mock policy
 core/runner.js       episode loop, grasp contact, events, batch, manifest
+core/interact.js     live disturbances: bump, throw back, drag
 ui/viewer.js         3D view + denoise trace
 ui/app.js            controls, live loop, batch, exports, WebM recording
 pipeline.html        human-video → robot pipeline page

@@ -34,6 +34,8 @@
     state.acc = 0;
     state.logged = 0;
     $('log').replaceChildren();
+    state.drag = null;
+    $('bump').disabled = $('throwBack').disabled = false;
     $('plan').textContent = state.ep.plan.join(' → ');
     $('outcome').textContent = 'RUNNING';
     $('outcome').className = 'pill';
@@ -45,7 +47,7 @@
       const e = ep.events[state.logged];
       const row = document.createElement('div');
       row.className = 'ev ev-' + e.type;
-      row.textContent = `${e.t.toFixed(2)}s  ${e.type.padEnd(9)} ${e.color || ''} ${e.arm ? '(' + e.arm + ')' : ''} ${e.reason || ''}`;
+      row.textContent = `${e.t.toFixed(2)}s  ${e.type.padEnd(9)} ${e.color || ''} ${e.arm ? '(' + e.arm + ')' : ''} ${e.reason || e.kind || ''}`;
       log.append(row);
     }
     log.scrollTop = log.scrollHeight;
@@ -79,9 +81,23 @@
     }
   }
 
+  // Run a disturbance; if it reopened a finished episode, restart the loop and the status pill.
+  function disturb(fn) {
+    const ep = state.ep;
+    if (!ep) return;
+    const wasDone = ep.done;
+    if (fn(ep) && wasDone && !ep.done) {
+      state.running = true;
+      state.acc = 0;
+      $('outcome').textContent = 'RUNNING';
+      $('outcome').className = 'pill';
+    }
+  }
+
   function finishEpisode(ep) {
     state.running = false;
     const r = CR.runner.result(ep);
+    if (!r.success) $('bump').disabled = $('throwBack').disabled = true; // a failed episode can't be revived
     $('outcome').textContent = r.success ? 'SUCCESS' : 'FAIL · ' + r.failure;
     $('outcome').className = 'pill ' + (r.success ? 'ok' : 'bad');
     state.exportSource = 'episode';
@@ -180,7 +196,38 @@
     $('record').textContent = 'Recording… (stops at episode end)';
   }
 
+  // Drag any free cube in the 3D view: pointermove calls moveCube, pointerup drops it.
+  function bindDrag() {
+    const cv = state.viewer.canvas, v = state.viewer;
+    cv.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !e.isPrimary) return; // right/middle buttons stay with OrbitControls
+      const ep = state.ep, i = ep ? v.pickCube(e.clientX, e.clientY) : -1;
+      if (i < 0 || ep.done && !ep.success) return;
+      const color = ep.world.cubes[i].color, p = v.tablePoint(e.clientX, e.clientY);
+      if (!p || !CR.interact.moveCube(ep, color, p)) return; // robot-held cube: refused, orbit stays on
+      state.drag = color;
+      v.setOrbit(false);
+      e.stopImmediatePropagation(); // OrbitControls never sees a cube grab, so the camera doesn't swing
+      cv.setPointerCapture(e.pointerId);
+    }, { capture: true });
+    cv.addEventListener('pointermove', (e) => {
+      const p = state.drag && v.tablePoint(e.clientX, e.clientY);
+      if (p) CR.interact.moveCube(state.ep, state.drag, p);
+    });
+    const end = () => {
+      v.setOrbit(true); // always, so orbit can't stay off if an episode restarted mid-drag
+      if (!state.drag) return;
+      const color = state.drag;
+      state.drag = null;
+      disturb((ep) => CR.interact.dropCube(ep, color));
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+  }
+
   function bind() {
+    $('bump').onclick = () => disturb((ep) => CR.interact.bumpGrasp(ep));
+    $('throwBack').onclick = () => disturb((ep) => CR.interact.throwBack(ep));
     $('run').onclick = () => startEpisode(seedValue());
     $('pause').onclick = () => state.ep && !state.ep.done && (state.running = !state.running);
     $('speed').onchange = (e) => (state.speed = Number(e.target.value));
@@ -195,6 +242,7 @@
     bind();
     try {
       state.viewer = await CR.viewer.init($('viewport'));
+      bindDrag();
     } catch (err) {
       const msg = Object.assign(document.createElement('p'), { textContent: '3D view unavailable (Three.js CDN or WebGL not available). Live sim, batch and exports still work. ' + err.message });
       $('viewport').append(msg);

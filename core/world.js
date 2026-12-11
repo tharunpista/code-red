@@ -7,7 +7,7 @@
   const SIM_HZ = 60;
   const GRAVITY = 9.81;
   // Scaled to the Unitree G1's reach (shoulder at 1.06 m, ~0.45 m to the grasp point): see core/g1.js.
-  const TABLE = { minX: -0.42, maxX: 0.42, minZ: 0.08, maxZ: 0.48, top: 0.75 };
+  const TABLE = { minX: -0.42, maxX: 0.42, minZ: 0.08, maxZ: 0.62, top: 0.75 }; // 19 cm behind the bins, so a cube toppling off a back rim stays on the table
   const CUBE = 0.05; // edge length (m)
   const BIN = { inner: 0.05, wall: 0.008, height: 0.06, floor: 0.008, z: 0.37, xs: [-0.16, 0, 0.16] };
   const COLORS = ['red', 'blue', 'yellow'];

@@ -60,6 +60,7 @@
     const noisy = (p, k) => ({ x: p.x + ep.bias.x + r.gauss() * n * k, y: p.y + r.gauss() * n * 0.5 * k, z: p.z + ep.bias.z + r.gauss() * n * k });
     const detections = [];
     for (const c of ep.world.cubes) {
+      if (c.heldBy === 'user') continue; // a cube in the user's hand is not a pick target
       const pose3d = noisy(c.pos, 1);
       detections.push({ kind: 'cube', color: c.color, uv: project(pose3d), pose3d });
     }
@@ -110,7 +111,7 @@
 
   function trackHeld(ep) {
     for (const c of ep.world.cubes) {
-      if (!c.heldBy) continue;
+      if (!RB().ARMS.includes(c.heldBy)) continue; // free, or held by the user (kinematic, placed by core/interact.js)
       const ee = RB().fk(c.heldBy, ep.robot.q[c.heldBy]).ee, k = W().SIM_HZ, o = c.grip;
       const next = { x: ee.x + o.x, y: ee.y + o.y, z: ee.z + o.z };
       c.vel = [(next.x - c.pos.x) * k, (next.y - c.pos.y) * k, (next.z - c.pos.z) * k]; // kinematic: pushes what it touches
