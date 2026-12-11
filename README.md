@@ -60,6 +60,10 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 
 **View → Hand mocap** (Ctrl+3) runs Google MediaPipe Hand Landmarker (Apache-2.0) on real video, on the CPU: two downloaded sample clips (`web/assets/videos/`, CC0 and CC BY-SA 4.0), any video file you open, or the webcam. It draws the 21 keypoints per hand on the frame and shows the 3D keypoints (metres, relative to the hand) as a skeleton you can rotate. **Export 3D track** saves every frame's keypoints as JSON. On this laptop (i7-8665U, no GPU) it takes about 90 ms per 1080p frame and tracked a hand in 78% of frames of the sign-language sample. Fast motion, blur and hidden fingers are where it misses. The keypoints are not yet fed into the robot pipeline.
 
+## Real pick-and-place data (not in git)
+
+`data/costar/` holds a 127 MB subset of the JHU CoSTAR Block Stacking Dataset (CC BY 4.0, see `data/costar/ATTRIBUTION.md`): 12 preview videos and 3 full episodes of a real robot picking and placing red, blue, yellow and green blocks, with RGB + depth frames, camera intrinsics, joint angles, gripper state and object poses. It is real robot data, not human video. `data/` is git-ignored because of its size; re-download from the Internet Archive if needed.
+
 ## Live interaction
 
 `web/core/interact.js` lets a judge disturb a running episode in the simulator; the policy re-observes and recovers on its own. Disturbances are seeded (episode seed plus a disturbance counter) and logged as `disturbance` events.
