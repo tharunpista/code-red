@@ -1,6 +1,6 @@
 # CODE RED — H2R-SORT Simulation
 
-**Run it as a desktop app:** `npm install` once, then `npm start`. The window opens on the simulator; **View → Human-video pipeline** (Ctrl+2) switches views, and Ctrl+1 comes back. The app (Electron, `app/main.js`) serves this folder over a private `app://` scheme and uses the bundled Three.js in `node_modules`, so it runs offline. Double-clicking the HTML files no longer works, because browsers block module imports from `file://`.
+**Run it as a desktop app:** double-click `Start-CodeRed.bat` (it installs dependencies on first run), or run `npm install` once and then `npm start`. The window opens on the simulator; **View → Human-video pipeline** (Ctrl+2) switches views, and Ctrl+1 comes back. The app (Electron, `app/main.js`) serves the project over a private `app://` scheme (pages live in `web/`) and uses the bundled Three.js in `node_modules`, so it runs offline. Double-clicking the HTML files no longer works, because browsers block module imports from `file://`.
 
 The simulator runs a seeded table-top simulation in which a Unitree G1 humanoid (29 DoF + 5-finger Inspire hands, rendered from Unitree's own URDF and meshes) sorts red, blue and yellow cubes into matching bins. A **mock GR00T-N1.6-like policy** drives it. Success rates are computed from simulated state.
 
@@ -11,7 +11,7 @@ The simulator runs a seeded table-top simulation in which a Unitree G1 humanoid 
 
 ## Human-video pipeline (`pipeline.html`)
 
-The organisers' Track 4 / PS-02 pages ([codered26.xyz](https://www.codered26.xyz/tracks/track-4/problems/ps-2)) link **no demo video and no dataset**. The brief asks teams to record their own 30–60 demos across 10 or more layouts. Until those exist, `core/human-demo.js` renders **30 synthetic human demo clips** (10 layouts × 3 takes, 10 fps, 320×240) with ground truth. "SYNTHETIC" is marked on every frame and in every export. You can also upload your own clip.
+The organisers' Track 4 / PS-02 pages ([codered26.xyz](https://www.codered26.xyz/tracks/track-4/problems/ps-2)) link **no demo video and no dataset**. The brief asks teams to record their own 30–60 demos across 10 or more layouts. Until those exist, `web/core/human-demo.js` renders **30 synthetic human demo clips** (10 layouts × 3 takes, 10 fps, 320×240) with ground truth. "SYNTHETIC" is marked on every frame and in every export. You can also upload your own clip.
 
 | Stage | What runs |
 |---|---|
@@ -38,10 +38,10 @@ Measured results (nominal noise):
 
 ## Robot model (Unitree G1)
 
-GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Unitree G1** (its research page has G1 loco-manipulation demos, and its Isaac Lab-Arena G1 pick-and-place task uses N1.6), so that's the body shown here, with the 5-finger Inspire hands. The G1 is built from Unitree's published description: `g1_29dof_rev_1_0_with_inspire_hand_DFQ.urdf` (saved as `assets/g1/g1_inspire.urdf`) and its STL meshes, from `unitreerobotics/unitree_ros` at the commit in `assets/g1/SOURCE_COMMIT`, under BSD-3-Clause (full licence in `assets/g1/LICENSE`).
+GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Unitree G1** (its research page has G1 loco-manipulation demos, and its Isaac Lab-Arena G1 pick-and-place task uses N1.6), so that's the body shown here, with the 5-finger Inspire hands. The G1 is built from Unitree's published description: `g1_29dof_rev_1_0_with_inspire_hand_DFQ.urdf` (saved as `web/assets/g1/g1_inspire.urdf`) and its STL meshes, from `unitreerobotics/unitree_ros` at the commit in `web/assets/g1/SOURCE_COMMIT`, under BSD-3-Clause (full licence in `web/assets/g1/LICENSE`).
 
-- **Meshes:** `node tools/pack-g1.js` packs them into `assets/g1/g1-model.js` (vertex clustering at 1 mm, 0.5 mm for the hands: 344k triangles, 4.1 MB) as a plain script. The logo mesh is left out.
-- **Kinematics:** `core/g1.js` runs URDF forward kinematics, a 7-DoF arm IK with a fingers-forward-down preference and a natural-posture preference, and Inspire finger closing (6 actuated joints per hand; the distal joints follow the URDF mimic couplings). The rendered hand tracks the sim's grasp point within 4 mm, at about 8 ms per frame in Node. The 43-D action layout keeps 7 hand slots per side.
+- **Meshes:** `node tools/pack-g1.js` packs them into `web/assets/g1/g1-model.js` (vertex clustering at 1 mm, 0.5 mm for the hands: 344k triangles, 4.1 MB) as a plain script. The logo mesh is left out.
+- **Kinematics:** `web/core/g1.js` runs URDF forward kinematics, a 7-DoF arm IK with a fingers-forward-down preference and a natural-posture preference, and Inspire finger closing (6 actuated joints per hand; the distal joints follow the URDF mimic couplings). The rendered hand tracks the sim's grasp point within 4 mm, at about 8 ms per frame in Node. The 43-D action layout keeps 7 hand slots per side.
 - **World scale:** the table, bins and spawn area are scaled to the G1's real reach (shoulder at 1.06 m, about 0.45 m to the grasp point). The robot faces +z, so its left arm is at +x.
 - **What moves:** the legs and waist hold a fixed standing stance (fixed base). Only the arms and hands move. There is no balance and no collision between robot links.
 - **Rest pose:** an idle arm rests with its upper arm down and its hand by the waist, in front of the table edge (0.81 m), rather than held up in front of the chest.
@@ -49,7 +49,7 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 
 ## Physics
 
-`core/physics.js` is a small rigid-body engine for the cubes, written for this project with no dependency. Each cube has position, velocity, orientation and spin under gravity. Sequential-impulse contacts with Coulomb friction (μ 0.5) and restitution (0.3) act against the floor, the table, every bin floor and wall, and the other cubes. It runs 8 substeps per 60 Hz step and is deterministic, so a seed replays exactly.
+`web/core/physics.js` is a small rigid-body engine for the cubes, written for this project with no dependency. Each cube has position, velocity, orientation and spin under gravity. Sequential-impulse contacts with Coulomb friction (μ 0.5) and restitution (0.3) act against the floor, the table, every bin floor and wall, and the other cubes. It runs 8 substeps per 60 Hz step and is deterministic, so a seed replays exactly.
 
 - **Free cubes** fall, bounce, tumble, slide and stack. A cube that hits a bin rim can bounce out or land in the next bin; only a cube resting inside its own bin counts.
 - **Held cubes** are a contact-triggered attachment, not a friction grasp. The cube stays where the fingers closed (no snap to the hand centre), moves with the hand as a kinematic body that pushes anything it touches, and leaves with the hand's velocity on release.
@@ -58,7 +58,7 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 
 ## Live interaction
 
-`core/interact.js` lets a judge disturb a running episode on `simulation.html`; the policy re-observes and recovers on its own. Disturbances are seeded (episode seed plus a disturbance counter) and logged as `disturbance` events.
+`web/core/interact.js` lets a judge disturb a running episode in the simulator; the policy re-observes and recovers on its own. Disturbances are seeded (episode seed plus a disturbance counter) and logged as `disturbance` events.
 
 - **Bump the grasp:** knocks the held cube out of the hand with a ~0.5 m/s sideways push, a 0.4 m/s pop and some spin. It never knocks the cube backward, because behind the bins is out of the G1's reach. In a 600-run sweep (200 seeds × 3 bump timings) the robot recovered in 598; the other 2 cubes left the table.
 - **Throw a sorted cube back:** tosses a cube from its bin onto a free spot of the spawn area. A finished (successful) episode resumes with 15 s more time and logs a `resume` event. A failed episode can't be revived.
@@ -76,7 +76,7 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 | Policy | **Mock.** No neural net, no NVIDIA weights. Only a GR00T-style *interface shape* is imitated (not verified against the real Isaac-GR00T configs). |
 | Physics engine / Isaac Sim | **Not used.** There's no rigid-body solver: no friction, no tipping, and cubes don't collide with arms. |
 
-## Mock GR00T (`core/fake-groot.js`)
+## Mock GR00T (`web/core/fake-groot.js`)
 
 The policy entry point is `policy.get_action(obs)` (alias `getAction`). It returns `action` (16 × 43) plus per-part slices `action.left_arm`, `action.right_hand`, etc. The observation dict uses GR00T-style keys:
 - `video.ego_view` holds head-camera detections with Observation2D pixel coordinates and Pose3D positions.
@@ -120,24 +120,28 @@ Re-running the same seed and settings reproduces it exactly; only wall-clock lat
 ## Files
 
 ```
-simulation.html      page (Three.js 0.170 from jsDelivr via importmap; sim works without it)
-core/world.js        scene, RNG, success check
-core/physics.js      rigid-body cube physics (gravity, friction, restitution, tumbling, stacking)
-core/robot.js        FK/IK, limits, 43-D action layout
-core/fake-groot.js   mock policy
-core/runner.js       episode loop, grasp contact, events, batch, manifest
-core/interact.js     live disturbances: bump, throw back, drag
-ui/viewer.js         3D view + denoise trace
-ui/app.js            controls, live loop, batch, exports, WebM recording
-pipeline.html        human-video → robot pipeline page
-core/g1.js           Unitree G1 URDF kinematics, 7-DoF arm IK, Inspire 5-finger hands
-assets/g1/           vendored G1 URDF, meshes, licence; g1-model.js is generated by tools/pack-g1.js
-core/raster.js       look-at camera + tiny RGBA rasterizer (same frames in browser and Node)
-core/human-demo.js   synthetic human demo clips with ground truth and injected defects
-core/lift3d.js       detection, fiducial calibration, 2D→3D lifting, cube-first segmentation
-core/h2r.js          gates, retargeting, replay, dataset packaging, mock post-training, evaluation
-ui/recon-view.js     3D reconstruction view
-ui/pipeline.js       pipeline page controller
+Start-CodeRed.bat         double-click launcher (installs on first run, then starts the app)
+app/main.js               Electron desktop app: window, menu, app:// file server
+web/simulation.html       simulator page
+web/pipeline.html         human-video → robot pipeline page
+web/core/world.js         scene, RNG, success check
+web/core/physics.js       rigid-body cube physics (gravity, friction, restitution, tumbling, stacking)
+web/core/robot.js         FK/IK, limits, 43-D action layout
+web/core/fake-groot.js    mock policy
+web/core/runner.js        episode loop, grasp contact, events, batch, manifest
+web/core/interact.js      live disturbances: bump, throw back, drag
+web/core/g1.js            Unitree G1 URDF kinematics, 7-DoF arm IK, Inspire 5-finger hands
+web/core/raster.js        look-at camera + tiny RGBA rasterizer (same frames in browser and Node)
+web/core/human-demo.js    synthetic human demo clips with ground truth and injected defects
+web/core/lift3d.js        detection, fiducial calibration, 2D→3D lifting, cube-first segmentation
+web/core/h2r.js           gates, retargeting, replay, dataset packaging, mock post-training, evaluation
+web/ui/viewer.js          3D view + denoise trace
+web/ui/app.js             controls, live loop, batch, exports, WebM recording
+web/ui/recon-view.js      3D reconstruction view
+web/ui/pipeline.js        pipeline page controller
+web/assets/g1/            vendored G1 URDF, meshes, licence; g1-model.js is generated by tools/pack-g1.js
+tools/pack-g1.js          mesh packer (node tools/pack-g1.js 1)
+docs/archive/             earlier prototypes, kept for reference
 test/*.test.js       node --test (run in this folder; no dependencies)
 ```
 

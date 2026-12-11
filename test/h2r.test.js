@@ -2,7 +2,7 @@
 // Run from the code-red folder: node --test
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['world', 'robot', 'fake-groot', 'runner', 'raster', 'human-demo', 'lift3d', 'h2r']) require(`../core/${f}.js`);
+for (const f of ['world', 'robot', 'fake-groot', 'runner', 'raster', 'human-demo', 'lift3d', 'h2r']) require(`../web/core/${f}.js`);
 const CR = globalThis.CR, H = CR.h2r, D = CR.demo;
 
 const CLEAN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];

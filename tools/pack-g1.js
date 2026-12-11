@@ -1,10 +1,10 @@
-// Packs the vendored Unitree G1 URDF + STL meshes into one classic script (assets/g1/g1-model.js)
+// Packs the vendored Unitree G1 URDF + STL meshes into one classic script (web/assets/g1/g1-model.js)
 // so the pages work from file:// (browsers block fetch() of local files).
 // Meshes are simplified by vertex clustering on a grid, then stored as base64 Int16 (0.1 mm) + Uint16 indices.
-// Usage (from code-red): node tools/pack-g1.js [gridMm=2.5]   (packs assets/g1/g1_inspire.urdf: G1 + 5-finger Inspire hands)
+// Usage (from code-red): node tools/pack-g1.js [gridMm=2.5]   (packs web/assets/g1/g1_inspire.urdf: G1 + 5-finger Inspire hands)
 const fs = require('fs');
 const path = require('path');
-const DIR = path.join(__dirname, '..', 'assets', 'g1');
+const DIR = path.join(__dirname, '..', 'web', 'assets', 'g1');
 const GRID = (Number(process.argv[2]) || 2.5) / 1000;
 const UNIT = 1e-4; // stored position unit (m)
 const URDF_FILE = 'g1_inspire.urdf'; // g1_29dof_rev_1_0_with_inspire_hand_DFQ.urdf

@@ -2,9 +2,9 @@
 // abstraction matches G1 geometry, and the real 7-DoF arms reach every pick/place target.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['world', 'robot', 'fake-groot']) require(`../core/${f}.js`);
-require('../assets/g1/g1-model.js');
-require('../core/g1.js');
+for (const f of ['world', 'robot', 'fake-groot']) require(`../web/core/${f}.js`);
+require('../web/assets/g1/g1-model.js');
+require('../web/core/g1.js');
 const CR = globalThis.CR, G = CR.g1, W = CR.world;
 
 test('G1 model: 58 link meshes incl. 5-finger Inspire hands, no vendor logo, feet on the floor', () => {

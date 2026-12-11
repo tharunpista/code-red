@@ -1,7 +1,7 @@
 // Live-interaction disturbances: the robot must recover from state, not from a script.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['world', 'robot', 'fake-groot', 'runner', 'interact']) require(`../core/${f}.js`);
+for (const f of ['world', 'robot', 'fake-groot', 'runner', 'interact']) require(`../web/core/${f}.js`);
 const CR = globalThis.CR;
 const { createEpisode, stepEpisode } = CR.runner;
 const SEED = 1847;

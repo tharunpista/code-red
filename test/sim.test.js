@@ -1,7 +1,7 @@
 // Run from the code-red folder: node --test   (Node 18+, no dependencies)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['world', 'robot', 'fake-groot', 'runner']) require(`../core/${f}.js`);
+for (const f of ['world', 'robot', 'fake-groot', 'runner']) require(`../web/core/${f}.js`);
 const CR = globalThis.CR;
 const ZERO = { perceptionNoise: 0, calibrationBias: 0, policyResidual: 0 };
 const STRESS = { perceptionNoise: 0.018, calibrationBias: 0.015, policyResidual: 0.012 };
