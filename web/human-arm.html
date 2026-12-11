@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CODE RED // Human arm</title>
+<style>
+  :root { --bg: #0b0e10; --panel: #12171a; --line: #23302f; --ink: #e6ecea; --dim: #8fa19c; --cyan: #5ee6e6; --lime: #b8f56c; --warn: #f2cf5b; --bad: #ff6b5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1560px; margin: 0 auto; padding: 24px 32px; }
+  .kicker { font: 12px ui-monospace, monospace; letter-spacing: .18em; color: var(--dim); text-transform: uppercase; }
+  h1 { margin: 4px 0 12px; font-size: 30px; }
+  .notice { border: 1px solid #5a4a1c; background: #1a170c; border-radius: 8px; padding: 10px 16px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font: 12px ui-monospace, monospace; letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .stage { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
+  #overlay { pointer-events: none; }
+  #countdown { position: absolute; inset: 0; display: grid; place-items: center; font: 700 96px system-ui; color: var(--lime); text-shadow: 0 0 24px #000; pointer-events: none; }
+  #sim { position: relative; border-radius: 6px; overflow: hidden; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button { background: #1b2326; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; font: inherit; cursor: pointer; }
+  button.primary { background: var(--lime); color: #10140a; border-color: var(--lime); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .metric { background: #0e1214; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .metric label { display: block; font: 11px ui-monospace, monospace; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; }
+  .metric b { font-size: 19px; }
+  .mono { font: 13px ui-monospace, monospace; color: var(--dim); }
+  ol.steps { margin: 10px 0 0; padding-left: 20px; color: var(--dim); }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .metrics { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">H2R-Sort · full-body mocap → live robot arm control · physics simulation</div>
+  <h1>Human arm</h1>
+  <div class="notice"><b>REAL TRACKING, SIMULATED ROBOT.</b> Your shoulders, elbows and wrists are tracked from the webcam by Google MediaPipe Pose, and your pinch by Hand Landmarker (both on this CPU). Each wrist's movement relative to its shoulder is scaled to the G1's arm length and drives the robot's hand target; the G1's 7-joint arm follows by inverse kinematics, and the robot, cubes and grasps run in the physics simulation. Your left arm drives the robot's left arm. Depth comes from a single camera and is the least accurate axis.</div>
+  <div class="grid">
+    <section class="card">
+      <h2>You · webcam (mirrored)</h2>
+      <div class="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas><div id="countdown"></div></div>
+      <div class="row">
+        <button id="webcam" class="primary">Use webcam</button>
+        <button id="calibrate" disabled>Calibrate (3 s)</button>
+        <button id="layout">New layout</button>
+      </div>
+      <ol class="steps">
+        <li>Sit or stand so your head, shoulders, elbows and hands are in view.</li>
+        <li>Press <b>Calibrate</b>, then hold both forearms forward, hands at chest height, until it says “calibrated”. That pose becomes the robot's ready pose.</li>
+        <li>Move a hand forward, down, left or right: the robot hand follows. <b>Pinch</b> thumb and index to close the robot's hand, open to release.</li>
+        <li>Pick a cube up and drop it into the bin of the same colour.</li>
+      </ol>
+    </section>
+    <section class="card">
+      <h2>G1 · over-the-shoulder view · physics simulation</h2>
+      <div id="sim"></div>
+      <div class="metrics">
+        <div class="metric"><label>tracking</label><b id="m-track">—</b></div>
+        <div class="metric"><label>left hand</label><b id="m-left">—</b></div>
+        <div class="metric"><label>right hand</label><b id="m-right">—</b></div>
+        <div class="metric"><label>sorted</label><b id="m-sorted">0 / 3</b></div>
+      </div>
+      <div class="mono" id="status" style="margin-top:8px">Start the webcam.</div>
+    </section>
+  </div>
+</main>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<script src="core/physics.js"></script>
+<script src="core/physics-grasp.js"></script>
+<script src="core/world.js"></script>
+<script src="core/robot.js"></script>
+<script src="core/fake-groot.js"></script>
+<script src="core/runner.js"></script>
+<script src="core/teleop.js"></script>
+<script src="assets/g1/g1-model.js"></script>
+<script src="core/g1.js"></script>
+<script src="ui/viewer.js"></script>
+<script type="module" src="ui/human-arm.js"></script>
+</body>
+</html>

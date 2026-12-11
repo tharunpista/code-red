@@ -11,7 +11,8 @@
   const CREASE = Math.PI / 6; // edges sharper than 30 deg keep hard normals, so panel seams stay crisp
   const HEX = { red: 0xff6b5e, blue: 0x5f9dff, yellow: 0xf2cf5b };
 
-  async function init(container) {
+  // opts.camera / opts.target: [x, y, z] to override the default view (e.g. over the robot's shoulder).
+  async function init(container, opts = {}) {
     const THREE = await import(THREE_URL);
     const { OrbitControls } = await import(ORBIT_URL);
     const { RoomEnvironment } = await import(ROOM_URL);
@@ -33,9 +34,9 @@
     scene.environmentIntensity = 0.4;
     scene.fog = new THREE.Fog(0x0d1012, 4, 9);
     const camera = new THREE.PerspectiveCamera(40, 16 / 10, 0.05, 30);
-    camera.position.set(0.85, 1.38, 1.3);
+    camera.position.set(...(opts.camera || [0.85, 1.38, 1.3]));
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.9, 0.1);
+    controls.target.set(...(opts.target || [0, 0.9, 0.1]));
     controls.enableDamping = true;
     const sun = new THREE.DirectionalLight(0xfff4e8, 2.2);
     sun.position.set(1.5, 3.5, 2.5);
