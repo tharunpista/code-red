@@ -5,9 +5,9 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
-const PAGES = { simulator: 'app://code-red/web/simulation.html', pipeline: 'app://code-red/web/pipeline.html' };
+const PAGES = { simulator: 'app://code-red/web/simulation.html', pipeline: 'app://code-red/web/pipeline.html', mocap: 'app://code-red/web/mocap.html' };
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // Map app://code-red/<path> to a file under ROOT; anything resolving outside ROOT is refused.
 function serve(request) {
@@ -23,6 +23,7 @@ function menu(win) {
     { label: 'View', submenu: [
       { label: 'G1 Simulator', accelerator: 'CmdOrCtrl+1', click: go(PAGES.simulator) },
       { label: 'Human-video pipeline', accelerator: 'CmdOrCtrl+2', click: go(PAGES.pipeline) },
+      { label: 'Hand mocap (real video → 3D)', accelerator: 'CmdOrCtrl+3', click: go(PAGES.mocap) },
       { type: 'separator' }, { role: 'reload' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' },
       { type: 'separator' }, { role: 'quit' },
     ] },

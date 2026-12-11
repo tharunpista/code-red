@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CODE RED // Hand mocap</title>
+<style>
+  :root { --bg: #0b0e10; --panel: #12171a; --line: #23302f; --ink: #e6ecea; --dim: #8fa19c; --cyan: #5ee6e6; --lime: #b8f56c; --warn: #f2cf5b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1500px; margin: 0 auto; padding: 24px 32px; }
+  .kicker { font: 12px ui-monospace, monospace; letter-spacing: .18em; color: var(--dim); text-transform: uppercase; }
+  h1 { margin: 4px 0 12px; font-size: 30px; }
+  .notice { border: 1px solid #5a4a1c; background: #1a170c; border-radius: 8px; padding: 10px 16px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card h2 { margin: 0 0 10px; font: 12px ui-monospace, monospace; letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+  .stage { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 10; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #overlay { pointer-events: none; }
+  #view3d canvas { display: block; width: 100%; height: 100%; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  button, select, label.file { background: #1b2326; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.file input { display: none; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .stat { background: #0e1214; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .stat label { display: block; font: 11px ui-monospace, monospace; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; }
+  .stat b { font-size: 20px; }
+  .mono { font: 13px ui-monospace, monospace; color: var(--dim); }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">H2R-Sort · real video · RGB hand motion capture</div>
+  <h1>Hand mocap: 2D video → 3D hand</h1>
+  <div class="notice"><b>REAL VIDEO, REAL MODEL.</b> Hands are tracked by Google MediaPipe Hand Landmarker (Apache-2.0), running on this computer's CPU. Each frame gives 21 keypoints per hand with 3D coordinates in metres, measured relative to the hand (not its position in the room; the pipeline's table markers supply that). Placement of two hands side by side in the 3D view is approximate.</div>
+  <div class="grid">
+    <section class="card">
+      <h2>2D input · keypoints drawn on the frame</h2>
+      <div class="stage"><video id="video" playsinline muted controls></video><canvas id="overlay"></canvas></div>
+      <div class="row">
+        <select id="sample" aria-label="Sample video">
+          <option value="assets/videos/sign-alphabet-ghana.webm">Sample: sign-language alphabet (51 s)</option>
+          <option value="assets/videos/hand-wave.webm">Sample: hand wave (5 s)</option>
+        </select>
+        <label class="file">Open your own video…<input id="file" type="file" accept="video/*"></label>
+        <button id="webcam">Use webcam</button>
+        <button id="export" disabled>Export 3D track (JSON)</button>
+      </div>
+      <div class="mono" id="credit" style="margin-top:8px"></div>
+    </section>
+    <section class="card">
+      <h2>3D output · drag to rotate, scroll to zoom</h2>
+      <div class="stage" id="view3d"></div>
+      <div class="stats">
+        <div class="stat"><label>status</label><b id="s-status">loading model</b></div>
+        <div class="stat"><label>hands now</label><b id="s-hands">—</b></div>
+        <div class="stat"><label>frames tracked</label><b id="s-tracked">—</b></div>
+        <div class="stat"><label>tracking speed</label><b id="s-ms">—</b></div>
+      </div>
+      <div class="mono" id="s-span" style="margin-top:8px"></div>
+    </section>
+  </div>
+</main>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
+<script type="module" src="ui/mocap.js"></script>
+</body>
+</html>
