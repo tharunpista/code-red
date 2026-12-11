@@ -12,6 +12,9 @@ const HAND_SPREAD = 0.6; // m across the 3D view for a hand at the frame edge (a
 const CREDITS = {
   'assets/videos/sign-alphabet-ghana.webm': 'Video: "Alphabets - Ghanaian Sign Language", Wikimedia Commons, CC0.',
   'assets/videos/hand-wave.webm': 'Video: "HandWaveExample", Wikimedia Commons, CC BY-SA 4.0.',
+  'assets/videos/nsl-my-dear-friend.webm': 'Video: "My dear friend" in Nigerian Sign Language, Wikimedia Commons, CC BY-SA 4.0.',
+  'assets/videos/nsl-yes-i-am-a-woman.webm': 'Video: "Yes, I am a woman" in Nigerian Sign Language, Wikimedia Commons, CC BY-SA 4.0.',
+  'assets/videos/nsl-tomorrow-tuesday.webm': 'Video: "Tomorrow will be Tuesday" in Nigerian Sign Language, Wikimedia Commons, CC BY-SA 4.0.',
 };
 
 const $ = (id) => document.getElementById(id);

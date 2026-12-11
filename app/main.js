@@ -5,7 +5,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
-const PAGES = { simulator: 'app://code-red/web/simulation.html', pipeline: 'app://code-red/web/pipeline.html', mocap: 'app://code-red/web/mocap.html' };
+const PAGES = { simulator: 'app://code-red/web/simulation.html', pipeline: 'app://code-red/web/pipeline.html', mocap: 'app://code-red/web/mocap.html', teach: 'app://code-red/web/teach.html' };
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
@@ -24,6 +24,7 @@ function menu(win) {
       { label: 'G1 Simulator', accelerator: 'CmdOrCtrl+1', click: go(PAGES.simulator) },
       { label: 'Human-video pipeline', accelerator: 'CmdOrCtrl+2', click: go(PAGES.pipeline) },
       { label: 'Hand mocap (real video → 3D)', accelerator: 'CmdOrCtrl+3', click: go(PAGES.mocap) },
+      { label: 'Teach by demonstration (mocap → skill → sim)', accelerator: 'CmdOrCtrl+4', click: go(PAGES.teach) },
       { type: 'separator' }, { role: 'reload' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' },
       { type: 'separator' }, { role: 'quit' },
     ] },

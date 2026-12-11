@@ -46,7 +46,7 @@
       seed, opts, bias, perception,
       world: applyLayout(W().makeWorld(seed), opts.layout),
       robot: RB().makeRobot(),
-      policy: G().createPolicy({ seed: (seed ^ 0x5bd1e995) >>> 0, residual: opts.policyResidual, theta: opts.theta || null }),
+      policy: opts.policy || G().createPolicy({ seed: (seed ^ 0x5bd1e995) >>> 0, residual: opts.policyResidual, theta: opts.theta || null }),
       rows: [],
       plan: G().parseInstruction(opts.instruction),
       queue: [], events: [], latencies: [], policyCalls: 0, lastCall: null,
