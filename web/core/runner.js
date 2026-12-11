@@ -15,6 +15,11 @@
     graspTol: 0.022, // gripper centre must be this close to the cube centre to attach
     maxTime: 30, // seconds of sim time
   };
+  // The cube must sit between the fingers to be gripped: closer than this horizontally and vertically (m) to the
+  // grasp point. Fingers span ~5 cm, so 1.6 cm of slack each way leaves the cube clear of both; a 3 cm miss pinches air.
+  const CLOSED = 0.8; // finger closure at which the fingers have met the cube
+  const ALIGN = { xz: 0.016, y: 0.008 }; // y: no higher than the 8 mm cube-top-to-palm clearance, so a grasped cube never starts inside the palm box
+  const HAND_NOISE = 1; // the hand grasp point is detected like a cube: same camera, same noise model
   const CAMERA = { x: 0, y: 1.21, z: 0.05, tilt: 1.13, f: 420, cx: 320, cy: 240 }; // G1 head camera; tilt: radians looking down from +z
 
   // Pinhole projection from the head camera (robot faces +z, its left is +x); gives Observation2D pixels.
@@ -69,26 +74,36 @@
       detections.push({ kind: 'bin', color: b.color, uv: project(pose3d), pose3d });
     }
     const rb = ep.robot;
+    const hands = Object.fromEntries(RB().ARMS.map((arm) => [arm, noisy(RB().fk(arm, rb.q[arm]).ee, HAND_NOISE)])); // own hands in the head camera
     return {
-      'video.ego_view': { detections },
+      'video.ego_view': { detections }, 'detection.hands': hands,
       'state.left_arm': rb.q.left.slice(), 'state.right_arm': rb.q.right.slice(),
+      'state.left_arm_vel': rb.qd.left.slice(), 'state.right_arm_vel': rb.qd.right.slice(),
       'state.left_hand': [rb.grip.left], 'state.right_hand': [rb.grip.right],
+      'state.left_hand_vel': [rb.gripVel.left], 'state.right_hand_vel': [rb.gripVel.right],
       'annotation.human.task_description': ep.opts.instruction,
     };
   }
 
   const log = (ep, type, color, arm, extra) => ep.events.push({ t: +ep.world.t.toFixed(3), type, color, arm, ...extra });
 
-  function updateGrasp(ep) {
+  // Grasp point position and velocity of each hand over one control step (finite difference of the forward kinematics).
+  function handMotion(ep, before, dt) {
+    const out = {};
+    for (const arm of RB().ARMS) {
+      const pos = RB().fk(arm, ep.robot.q[arm]).ee, p0 = before[arm];
+      out[arm] = { pos, vel: [(pos.x - p0.x) / dt, (pos.y - p0.y) / dt, (pos.z - p0.z) / dt] };
+    }
+    return out;
+  }
+
+  function updateGrasp(ep, motion) {
     for (const arm of RB().ARMS) {
       const g = ep.robot.grip[arm], prev = ep.prevGrip[arm];
-      const ee = RB().fk(arm, ep.robot.q[arm]).ee;
       const held = ep.world.cubes.find((c) => c.heldBy === arm);
-      if (!held && prev < 0.8 && g >= 0.8) tryAttach(ep, arm, ee);
+      if (!held && prev < CLOSED && g >= CLOSED) tryAttach(ep, arm, motion[arm].pos);
       if (held && g < 0.5) {
-        held.heldBy = null; // back to a dynamic body; it keeps the hand's velocity and tumbles from there
-        held.resting = false;
-        held.calm = 0;
+        CR.grasp.letGo(held); // back to a free body; it keeps its velocity and tumbles from there
         ep.pendingRelease.add(held);
         log(ep, 'release', held.color, arm);
       }
@@ -96,26 +111,56 @@
     }
   }
 
+  const offsetFrom = (c, ee) => ({ x: c.pos.x - ee.x, y: c.pos.y - ee.y, z: c.pos.z - ee.z });
+
+  // Closing fingers only take a cube that is between them (ALIGN) and within graspTol; otherwise the grasp is a miss.
   function tryAttach(ep, arm, ee) {
-    let best = null, bestD = ep.opts.graspTol;
+    let best = null, bestD = ep.opts.graspTol, nearest = null;
     for (const c of ep.world.cubes) {
-      const d = Math.hypot(c.pos.x - ee.x, c.pos.y - ee.y, c.pos.z - ee.z);
-      if (!c.heldBy && d < bestD) [best, bestD] = [c, d];
+      if (c.heldBy) continue;
+      const o = offsetFrom(c, ee), d = Math.hypot(o.x, o.y, o.z);
+      if (!nearest || d < nearest.d) nearest = { d, xz: Math.hypot(o.x, o.z), y: o.y };
+      if (d < bestD && Math.hypot(o.x, o.z) < ALIGN.xz && Math.abs(o.y) < ALIGN.y) [best, bestD] = [c, d];
     }
-    if (!best) return log(ep, 'miss', null, arm);
+    if (!best) return log(ep, 'miss', null, arm, nearest ? { xz: +nearest.xz.toFixed(4), y: +nearest.y.toFixed(4) } : {});
     best.heldBy = arm;
-    best.grip = { x: best.pos.x - ee.x, y: best.pos.y - ee.y, z: best.pos.z - ee.z }; // held where the fingers closed, no snap
+    best.resting = false;
+    best.calm = 0;
+    // held where the fingers closed, no snap; the orientation it had is the one the grip springs back to
+    best.grip = { offset: offsetFrom(best, ee), rot: { ...best.rot }, target: { ...best.pos }, vel: [0, 0, 0], strength: ep.robot.grip[arm] };
     ep.grasps[best.color] = { x: best.pos.x, z: best.pos.z, lifted: false, moved: false };
     log(ep, 'grasp', best.color, arm, { err: +bestD.toFixed(4) });
   }
 
+  const robotHeld = (ep) => ep.world.cubes.filter((c) => RB().ARMS.includes(c.heldBy));
+
+  const back = (p, v, dt) => ({ x: p.x - v[0] * dt, y: p.y - v[1] * dt, z: p.z - v[2] * dt }); // where p was one step ago
+
+  // Tell physics where each hand is (palm collider) and where it holds its cube: both as the position at the start
+  // of the step plus a velocity, so the substeps follow the hand smoothly.
+  function driveGrips(ep, motion, dt) {
+    for (const c of robotHeld(ep)) {
+      const { pos, vel } = motion[c.heldBy], o = c.grip.offset;
+      c.grip = { ...c.grip, vel, strength: ep.robot.grip[c.heldBy], target: back({ x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z }, vel, dt) };
+    }
+    ep.world.hands = RB().ARMS.map((arm) => ({ arm, pos: back(motion[arm].pos, motion[arm].vel, dt), vel: motion[arm].vel }));
+  }
+
+  // After physics: a cube that the capped grip force could not keep up with has slipped out of the fingers.
+  function checkSlip(ep, motion) {
+    for (const c of robotHeld(ep)) {
+      const ee = motion[c.heldBy].pos, o = c.grip.offset;
+      if (ep.robot.grip[c.heldBy] < CLOSED) continue; // fingers opening: that is a release (logged by updateGrasp), not a slip
+      if (Math.hypot(c.pos.x - ee.x - o.x, c.pos.y - ee.y - o.y, c.pos.z - ee.z - o.z) <= CR.grasp.SLIP_DIST) continue;
+      const arm = c.heldBy;
+      CR.grasp.letGo(c);
+      ep.pendingRelease.add(c);
+      log(ep, 'slip', c.color, arm);
+    }
+  }
+
   function trackHeld(ep) {
-    for (const c of ep.world.cubes) {
-      if (!RB().ARMS.includes(c.heldBy)) continue; // free, or held by the user (kinematic, placed by core/interact.js)
-      const ee = RB().fk(c.heldBy, ep.robot.q[c.heldBy]).ee, k = W().SIM_HZ, o = c.grip;
-      const next = { x: ee.x + o.x, y: ee.y + o.y, z: ee.z + o.z };
-      c.vel = [(next.x - c.pos.x) * k, (next.y - c.pos.y) * k, (next.z - c.pos.z) * k]; // kinematic: pushes what it touches
-      c.pos = next;
+    for (const c of robotHeld(ep)) {
       const g = ep.grasps[c.color];
       if (!g.lifted && c.pos.y > W().TABLE.top + 0.1) {
         g.lifted = true;
@@ -150,6 +195,17 @@
     log(ep, success ? 'success' : 'failure', null, null, failure ? { reason: failure } : {});
   }
 
+  // Action chunks are 20 Hz waypoints; the controller blends linearly to each one over its `hold` sim steps (a
+  // held setpoint would hand the servo a velocity jerk every 50 ms). The first waypoint is reached from the current state.
+  function interpolate(rows, hold) {
+    const out = [];
+    rows.forEach((row, k) => {
+      const prev = k ? rows[k - 1] : row;
+      for (let i = 1; i <= hold; i++) out.push({ waypoint: row, setpoint: row.map((v, j) => prev[j] + ((v - prev[j]) * i) / hold) });
+    });
+    return out;
+  }
+
   // One fixed 60 Hz sim step. Re-queries the policy whenever the executed chunk prefix runs out.
   function stepEpisode(ep) {
     if (ep.done) return;
@@ -160,18 +216,22 @@
       ep.lastCall = res;
       ep.policyCalls += 1;
       ep.latencies.push(res.meta.latencyMs);
-      for (const row of res.action.slice(0, G().EXEC_STEPS)) for (let i = 0; i < hold; i++) ep.queue.push(row);
+      ep.queue = interpolate(res.action.slice(0, G().EXEC_STEPS), hold);
     }
-    const row = ep.queue.shift();
-    if (ep.opts.record && ep.world.step % hold === 0) recordRow(ep, row);
-    const { q, grip } = RB().fromAction43(row);
+    const { waypoint, setpoint } = ep.queue.shift();
+    if (ep.opts.record && ep.world.step % hold === 0) recordRow(ep, waypoint); // the dataset keeps the policy's own 20 Hz action
+    const { q, grip } = RB().fromAction43(setpoint);
     ep.robot.target = q;
     ep.robot.gripTarget = grip;
     const dt = 1 / W().SIM_HZ;
+    const before = Object.fromEntries(RB().ARMS.map((arm) => [arm, RB().fk(arm, ep.robot.q[arm]).ee]));
     RB().stepRobot(ep.robot, dt);
-    updateGrasp(ep);
-    trackHeld(ep);
+    const motion = handMotion(ep, before, dt);
+    updateGrasp(ep, motion);
+    driveGrips(ep, motion, dt);
     W().stepWorld(ep.world, dt);
+    checkSlip(ep, motion);
+    trackHeld(ep);
     settle(ep);
     checkDone(ep);
   }
@@ -237,6 +297,6 @@
     };
   }
 
-  CR.runner = { VERSION, DEFAULTS, DEFAULT_INSTRUCTION, project, applyLayout, createEpisode, observe, stepEpisode, result, runEpisode, runBatch, summarize, manifest };
+  CR.runner = { VERSION, DEFAULTS, ALIGN, DEFAULT_INSTRUCTION, project, applyLayout, createEpisode, observe, stepEpisode, result, runEpisode, runBatch, summarize, manifest };
   if (typeof module !== 'undefined') module.exports = CR;
 })();

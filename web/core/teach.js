@@ -232,12 +232,6 @@
     return { pos: a.pos, grip: a.arrived ? 1 : 0, phase: a.phase };
   }
 
-  function readPerception(obs) {
-    const cubes = {}, bins = {};
-    for (const d of obs['video.ego_view'].detections) (d.kind === 'bin' ? bins : cubes)[d.color] = { ...d.pose3d };
-    return { cubes, bins };
-  }
-
   const armFor = (bin) => (bin.x > 0.01 ? 'left' : 'right');
 
   // Learned preference: counts[color][k] = times this colour was picked k-th. Ties go to the cube nearest the last bin.
@@ -264,8 +258,7 @@
         phase = cmd.phase;
       }
       const goal = rb.ik(arm, stepToward(ee, cmd.pos, (cmd.speed || CART_SPEED) * dt)).q;
-      im.q[arm] = im.q[arm].map((v, i) => rb.toward(v, goal[i], rb.MAX_JOINT_VEL * dt));
-      im.grip[arm] = rb.toward(im.grip[arm], cmd.grip, rb.MAX_GRIP_VEL * dt);
+      rb.servoArm(im, arm, goal, cmd.grip, dt); // same servo as the plant
       updateHold(im, arm, task, bins);
     }
     return phase;
@@ -285,7 +278,9 @@
   function initialImagination(obs, cubes) {
     const im = {
       q: { left: obs['state.left_arm'].slice(), right: obs['state.right_arm'].slice() },
+      qd: { left: (obs['state.left_arm_vel'] || [0, 0, 0]).slice(), right: (obs['state.right_arm_vel'] || [0, 0, 0]).slice() },
       grip: { left: obs['state.left_hand'][0], right: obs['state.right_hand'][0] },
+      gripVel: { left: (obs['state.left_hand_vel'] || [0])[0], right: (obs['state.right_hand_vel'] || [0])[0] },
       held: { left: null, right: null }, cubes: { ...cubes },
     };
     for (const arm of R().ARMS) {
@@ -303,7 +298,7 @@
 
   function createSkillPolicy(skill) {
     validateSkill(skill);
-    const rb = R(), mem = { latched: null, ref: null, origin: null };
+    const rb = R(), mem = { latched: null, ref: null, origin: null }, perceive = G().createPerception();
     const ctx = { profile: skill.shape.profile, speed: clamp(skill.speed.mean || CART_SPEED, ...SPEED_RANGE), dx: skill.release.dx, dz: skill.release.dz, origin: null };
     const modelCard = {
       name: 'Taught skill policy', disclaimer: 'Skill learned from a human hand demonstration; scripted IK execution, no neural network.',
@@ -313,7 +308,7 @@
 
     function getAction(obs) {
       const t0 = (globalThis.performance || Date).now();
-      const per = readPerception(obs), im = initialImagination(obs, per.cubes);
+      const per = perceive(obs), im = initialImagination(obs, per.cubes);
       const latched = mem.latched;
       if (latched && per.cubes[latched] && inBin(per.cubes[latched], per.bins[latched])) {
         mem.ref = { ...per.bins[latched] };
@@ -326,7 +321,7 @@
       const action = [];
       let phase = null;
       for (let h = 0; h < G().ACTION_HORIZON; h++) {
-        const p = imagineStep(im, task, per.bins, ctx, 1 / G().CONTROL_HZ);
+        const p = imagineStep(im, pickTask(im, per.bins, skill, mem), per.bins, ctx, 1 / G().CONTROL_HZ); // re-pick: a cube just released is done
         if (h === 0) phase = p;
         action.push(rb.toAction43(im.q, im.grip));
       }

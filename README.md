@@ -19,7 +19,7 @@ The organisers' Track 4 / PS-02 pages ([codered26.xyz](https://www.codered26.xyz
 | 02 calibrate | Four magenta fiducials at known metric positions give a homography. The camera pose comes from it plus intrinsics. One larger anchor marker fixes identity, and handedness fixes direction. For real video without markers, click 4 points instead. |
 | 03 2D→3D | Colour-blob detection lifts cubes and the hand onto metric table planes. Scale comes from the fiducials. Height is **not observable** from one camera: resting cubes use their known centre height, and carried cubes use a 0.15 m prior. Segmentation is cube-first: a pick is a displacement over 8 cm, and its timing is walked back from there. Bin colours are read from pixels. |
 | 04 retarget | Object-relative pick/place targets go to IK, with a residual check. Wrist motion is never copied into joints (the brief forbids it). |
-| 05 gates | Perception (fiducial reprojection ≤ 3 px, rest-window coverage ≥ 0.8, hand present at the grasp), drop/wrong bin, IK residual, physics replay in the sim, and integrity (monotonic timestamps, finite values, shapes). Reason codes: `LOW_CONFIDENCE OCCLUSION IK_FAIL DROP OBJECT_DRIFT INVALID_SCHEMA`. `COLLISION` can't fire, because the robot's links have no collision model (cubes do; see Physics). |
+| 05 gates | Perception (fiducial reprojection ≤ 3 px, rest-window coverage ≥ 0.8, hand present at the grasp), drop/wrong bin, IK residual, physics replay in the sim, and integrity (monotonic timestamps, finite values, shapes). Reason codes: `LOW_CONFIDENCE OCCLUSION IK_FAIL DROP OBJECT_DRIFT INVALID_SCHEMA`. `COLLISION` can't fire, because the robot's links have no collision model (cubes and the hand's palm box do; see Physics). |
 | 06 package | LeRobot-v2-*style* JSON (not parquet): `meta.info`, `tasks`, `modality`, a `rejected` list, and per-episode lineage (clip, frames, calibration) plus 20 Hz rows (`observation.state` 8-D, `action` 43-D). |
 | 07 mock post-train | Gradient descent on NLL fits a softmax next-cube model: `-w·distance(previous bin, cube) + b[colour]`. It's trained three times on matched data: human-derived, scripted control, and shuffled-clip negative control. |
 | 08 evaluate | 30 held-out seeds (9000–9029, disjoint from demo layouts 5000–5009). Reports cubes /90, full successes /30, drops, retries, time, falls (N/A, fixed base), and paired 95% CIs in percentage points. |
@@ -49,12 +49,30 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 
 ## Physics
 
-`web/core/physics.js` is a small rigid-body engine for the cubes, written for this project with no dependency. Each cube has position, velocity, orientation and spin under gravity. Sequential-impulse contacts with Coulomb friction (μ 0.5) and restitution (0.3) act against the floor, the table, every bin floor and wall, and the other cubes. It runs 8 substeps per 60 Hz step and is deterministic, so a seed replays exactly.
+`web/core/physics.js` is a small rigid-body engine for the cubes, written for this project with no dependency. Each cube has position, velocity, orientation and spin under gravity. Sequential-impulse contacts with Coulomb friction (μ 0.5) and restitution (0.3) act against the floor, the table, every bin floor and wall, and the other cubes. It runs 8 substeps per 60 Hz step and is deterministic, so a seed replays exactly. `web/core/physics-grasp.js` adds the robot-hand side.
 
 - **Free cubes** fall, bounce, tumble, slide and stack. A cube that hits a bin rim can bounce out or land in the next bin; only a cube resting inside its own bin counts.
-- **Held cubes** are a contact-triggered attachment, not a friction grasp. The cube stays where the fingers closed (no snap to the hand centre), moves with the hand as a kinematic body that pushes anything it touches, and leaves with the hand's velocity on release.
+- **Arm joints** (`robot.js`) are a PD servo with limits, not constant-velocity motion: critically damped (ω 120 rad/s), acceleration capped at 100 rad/s², speed at 2.2 rad/s, semi-implicit integration at 240 Hz. A step command ramps velocity up and down with no overshoot (test bound: under 2%). The gripper has its own servo (ω 100, 120/s², 5/s). The planners in `fake-groot.js` and `teach.js` roll out the same `servoArm`, so their model matches the plant. The runner blends each 20 Hz action waypoint linearly over its three sim steps.
+- **Grasp** is compliant and friction-limited, not a weld. A held cube is a dynamic body pulled to the grasp point by a critically damped spring (ω 70 rad/s), with its orientation held by an angular spring toward the one it had at grasp. The spring force is capped at μ·grip force (0.9 × 2.5 N × finger closure, about 28 m/s² of cube acceleration). Gravity acts, so the weight shows as a ~2 mm sag; in steady transport the cube lags the grasp point by under 2 mm. A hard enough acceleration (for example a step command 12 cm upward) pulls the cube out of the fingers: the runner logs a `slip`, the cube falls under physics, and the policy re-grasps it. `bumpGrasp` breaks the grip with an impulse and logs a `bump`. A cube held by the user (drag) stays kinematic.
+- **Alignment:** the closing fingers take a cube only if it is between them: under 16 mm horizontally and 20 mm vertically from the grasp point (`ALIGN` in `runner.js`), and still within `graspTol`. Otherwise a `miss` is logged, with the offsets.
+- **Hand collider:** each hand has a kinematic 4 × 3 × 4 cm palm box centred 4.8 cm above the grasp point, moving with the hand's velocity. It pushes free cubes it sweeps into. Its underside is 8 mm above a correctly gripped cube's top, so grasping from above never touches it. The fingers themselves have no collider, so a closing hand at cube height does not nudge a cube it misses; the palm does when it sweeps into one.
 - **Fingers:** in the 3D view each Inspire finger curls until it touches the held cube, then stops, so fingers never pass through it.
-- **Not modelled:** the hand itself does not push free cubes, and grasp success is still the distance check (`graspTol`), not friction.
+- **Not modelled:** the arm links and fingers don't collide with anything (only the palm box does), the grip force is a single number (no per-finger contact), and the hand has no orientation, so the cube's wobble is its own.
+
+Measured with the same seeds (100 episodes from seed 1847; stress = perception noise, calibration bias and policy residual all 3× default):
+
+| | before (kinematic, welded grasp) | after |
+|---|---|---|
+| nominal success | 100% | 100% |
+| zero noise | 100% | 100% |
+| degraded ×2 | 97% | 100% |
+| stress ×3 | 74% | 87% |
+| taught skill (`evaluateSkill`, nominal) | 100% | 100% |
+| mean episode time, nominal | 7.37 s | 7.96 s |
+| 100-episode nominal batch, Node | about 1.5–1.7 s | about 2.6–2.9 s |
+| bump 15 steps after the first grasp, 200 seeds | 198/200 | 200/200 |
+
+Two perception changes were needed to keep the stress rate up once the grasp needed real alignment (without them stress was 51%). The mock policy now averages a still cube's detections (exponential moving average, restarted when it jumps), and it estimates the camera's extrinsic bias from the robot's own hands: the observation has a `detection.hands` entry (each hand's grasp point seen by the head camera, same noise model and the same bias as the cube detections), and the policy subtracts the mean gap to the hand's known joint-state position. Without this self-calibration, stress success falls to about 51%, so it carries much of the stress result. A grasp needs the cube within 16 mm sideways and 8 mm vertically of the grip point (8 mm is the gap between a cube top and the palm, so a grasped cube never starts inside the palm). `teach.js` also re-picks its target at every imagined step now; before, it could imagine re-grasping a cube it had just released.
 
 ## Body mocap (real video → 3D body + hands)
 
@@ -84,17 +102,18 @@ Honest scope: hand tracking is real (MediaPipe). The table mapping is a fixed fu
 | Part | Status |
 |---|---|
 | World | A real (simple) simulation: a seeded 60 Hz loop, gravity on falling cubes, and support from table, bin floor, bin rim and stacked cubes. |
-| Robot | A fixed-base upper body with two 3-DOF arms and grippers. It has analytic IK, joint limits and velocity limits. |
-| Grasping | A contact rule: a cube attaches only if the closing gripper is within 22 mm of its centre. Otherwise the event is logged as a `miss`. |
+| Robot | A fixed-base upper body with two 3-DOF arms and grippers. It has analytic IK, joint limits and PD servo dynamics with velocity and acceleration limits. |
+| Grasping | A cube is gripped only if it is between the closing fingers (16 mm horizontal, 20 mm vertical, 22 mm overall). It is then held by a friction-limited spring and can slip. Otherwise the event is logged as a `miss`. |
 | Success | Read from the final state: each cube must be resting inside its own bin, below the rim. |
 | Policy | **Mock.** No neural net, no NVIDIA weights. Only a GR00T-style *interface shape* is imitated (not verified against the real Isaac-GR00T configs). |
-| Physics engine / Isaac Sim | **Not used.** There's no rigid-body solver: no friction, no tipping, and cubes don't collide with arms. |
+| Physics engine / Isaac Sim | **Not used.** Cubes have their own small rigid-body solver (see Physics), and the hand's palm box pushes them, but the arm links don't collide. |
 
 ## Mock GR00T (`web/core/fake-groot.js`)
 
 The policy entry point is `policy.get_action(obs)` (alias `getAction`). It returns `action` (16 × 43) plus per-part slices `action.left_arm`, `action.right_hand`, etc. The observation dict uses GR00T-style keys:
 - `video.ego_view` holds head-camera detections with Observation2D pixel coordinates and Pose3D positions.
-- `state.left_arm`, `state.right_arm`, `state.left_hand` and `state.right_hand` hold joint and gripper state.
+- `state.left_arm`, `state.right_arm`, `state.left_hand` and `state.right_hand` hold joint and gripper state, with `state.*_arm_vel` and `state.*_hand_vel` for their velocities.
+- `detection.hands` holds each hand's grasp point as the head camera sees it (noisy and biased like the cubes).
 - `annotation.human.task_description` holds the language instruction.
 
 Each call works in two stages:
@@ -117,9 +136,9 @@ The page has presets for these. Measured over 100 episodes from seed 1847:
 | preset | task success | grasp misses / ep |
 |---|---|---|
 | zero | 100% | 0 |
-| nominal | 100% | 0.09 (recovered by re-grasping) |
-| degraded ×2 | 97% | 3.1 |
-| stress ×3 | 74% | 7.6 |
+| nominal | 100% | 0.12 (recovered by re-grasping) |
+| degraded ×2 | 100% | 1.1 |
+| stress ×3 | 87% | 6.8 |
 
 ## Evidence contract
 

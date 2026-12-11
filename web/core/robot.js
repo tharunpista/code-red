@@ -12,6 +12,12 @@
   const LIMITS = { yaw: [-1.6, 1.6], pitch: [-2.4, 1.6], elbow: [0, 2.8] };
   const MAX_JOINT_VEL = 2.2; // rad/s
   const MAX_GRIP_VEL = 5; // fraction/s
+  const MAX_JOINT_ACC = 100; // rad/s^2: a G1 arm reaches full speed in ~55 ms
+  const MAX_GRIP_ACC = 120; // fraction/s^2
+  const SERVO_W = 120, GRIP_W = 100; // rad/s: critically damped PD natural frequency (Kp = w^2, Kd = 2w)
+  const SERVO_H = 1 / 240; // s: servo integration step (w*h = 0.33, inside the stable range)
+  const REST_EPS = 1e-7; // encoder resolution: an axis this close to its target and stopped is exactly there
+  const JOINT_RANGES = [LIMITS.yaw, LIMITS.pitch, LIMITS.elbow]; // q order: yaw, pitch, elbow
   const ARMS = ['left', 'right'];
 
   // G1 43-DoF action vector: legs 12, waist 3, arms 7+7, dexterous hands 7+7.
@@ -65,19 +71,44 @@
     return {
       q: { left: homeQ('left'), right: homeQ('right') },
       target: { left: homeQ('left'), right: homeQ('right') },
+      qd: { left: [0, 0, 0], right: [0, 0, 0] },
       grip: { left: 0, right: 0 },
+      gripVel: { left: 0, right: 0 },
       gripTarget: { left: 0, right: 0 },
     };
   }
 
   const toward = (v, goal, maxStep) => v + Math.max(-maxStep, Math.min(maxStep, goal - v));
+  const capAbs = (v, m) => Math.max(-m, Math.min(m, v));
+  const JOINT_SERVO = { w: SERVO_W, vel: MAX_JOINT_VEL, acc: MAX_JOINT_ACC };
+  const JOINT_LIMS = JOINT_RANGES.map((range) => ({ ...JOINT_SERVO, range }));
+  const GRIP_SERVO = { w: GRIP_W, vel: MAX_GRIP_VEL, acc: MAX_GRIP_ACC, range: [0, 1] };
 
-  // Move joints toward targets under velocity limits (a stand-in for the PD joint controller).
-  function stepRobot(robot, dt) {
-    for (const arm of ARMS) {
-      robot.q[arm] = robot.q[arm].map((v, i) => toward(v, robot.target[arm][i], MAX_JOINT_VEL * dt));
-      robot.grip[arm] = toward(robot.grip[arm], robot.gripTarget[arm], MAX_GRIP_VEL * dt);
+  // One PD servo axis: acc = w^2 (target - q) - 2w qd, clamped to lim.acc, qd clamped to lim.vel, semi-implicit
+  // Euler in steps of at most SERVO_H. lim.range is a hard stop. Used by the plant and by every planner's rollout.
+  function servoStep(q, qd, target, dt, lim) {
+    if (Math.abs(target - q) < REST_EPS && Math.abs(qd) < REST_EPS) return { q: target, qd: 0 };
+    const n = Math.max(1, Math.ceil(dt / SERVO_H - 1e-9)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      qd = capAbs(qd + capAbs(lim.w * lim.w * (target - q) - 2 * lim.w * qd, lim.acc) * h, lim.vel);
+      q += qd * h;
+      if (lim.range && (q < lim.range[0] || q > lim.range[1])) { q = clamp(q, lim.range); qd = 0; }
     }
+    return { q, qd };
+  }
+
+  // Advance one arm of a {q, qd, grip, gripVel} state (the robot or a planner's imagined copy) toward goals.
+  function servoArm(state, arm, goalQ, goalGrip, dt) {
+    const next = state.q[arm].map((v, i) => servoStep(v, state.qd[arm][i], goalQ[i], dt, JOINT_LIMS[i]));
+    state.q[arm] = next.map((s) => s.q);
+    state.qd[arm] = next.map((s) => s.qd);
+    const g = servoStep(state.grip[arm], state.gripVel[arm], goalGrip, dt, GRIP_SERVO);
+    state.grip[arm] = g.q;
+    state.gripVel[arm] = g.qd;
+  }
+
+  function stepRobot(robot, dt) {
+    for (const arm of ARMS) servoArm(robot, arm, robot.target[arm], robot.gripTarget[arm], dt);
   }
 
   // Pack per-arm joint targets + gripper closure into the 43-D vector. Unused DoF stay at 0 (home).
@@ -120,8 +151,8 @@
   }
 
   CR.robot = {
-    L1, L2, SHOULDER, LIMITS, LAYOUT, ACTION_DIM, ARMS, MAX_JOINT_VEL, MAX_GRIP_VEL,
-    fk, ik, homeQ, makeRobot, stepRobot, toward, toAction43, fromAction43, activeDims,
+    L1, L2, SHOULDER, LIMITS, LAYOUT, ACTION_DIM, ARMS, MAX_JOINT_VEL, MAX_GRIP_VEL, MAX_JOINT_ACC, MAX_GRIP_ACC,
+    fk, ik, homeQ, makeRobot, stepRobot, servoStep, servoArm, JOINT_SERVO, GRIP_SERVO, toward, toAction43, fromAction43, activeDims,
   };
   if (typeof module !== 'undefined') module.exports = CR;
 })();

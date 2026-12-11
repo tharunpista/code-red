@@ -81,6 +81,37 @@
     return { cubes, bins };
   }
 
+  // Per-episode perception filter, shared with core/teach.js. Cube positions on the table are averaged (exponential moving
+  // average) while a cube sits still, and restarted when one jumps (moved, dropped, bumped). The head camera also
+  // sees the robot's own hands, whose true position is known from joint state: the mean gap is the camera's
+  // extrinsic bias, which is subtracted from every detection. Averaging removes per-query noise only.
+  const TRACK = { alpha: 0.3, jump: 0.03 }; // EMA weight; jump (m) that restarts the average
+  function createPerception() {
+    const est = {}, gap = { x: 0, z: 0, n: 0 };
+    const calibrate = (obs) => {
+      for (const arm of R().ARMS) {
+        const seen = obs['detection.hands'] && obs['detection.hands'][arm];
+        if (!seen) continue;
+        const ee = R().fk(arm, obs[`state.${arm}_arm`]).ee;
+        gap.n += 1;
+        gap.x += (seen.x - ee.x - gap.x) / gap.n; // running mean
+        gap.z += (seen.z - ee.z - gap.z) / gap.n;
+      }
+    };
+    const smooth = (color, p) => {
+      const e = est[color], k = TRACK.alpha, still = e && dxz(e, p) < TRACK.jump && Math.abs(e.y - p.y) < TRACK.jump;
+      return (est[color] = still ? { x: e.x + k * (p.x - e.x), y: e.y + k * (p.y - e.y), z: e.z + k * (p.z - e.z) } : { ...p });
+    };
+    const unbias = (p) => ({ x: p.x - gap.x, y: p.y, z: p.z - gap.z });
+    return (obs) => {
+      calibrate(obs);
+      const { cubes, bins } = readPerception(obs), out = { cubes: {}, bins: {} };
+      for (const [c, p] of Object.entries(cubes)) out.cubes[c] = unbias(smooth(c, p));
+      for (const [c, p] of Object.entries(bins)) out.bins[c] = unbias(p);
+      return out;
+    };
+  }
+
   const armFor = (bin) => (bin.x > 0.01 ? 'left' : 'right'); // robot faces +z: its left is +x
 
   // Language gives scope + default order. A post-trained theta re-ranks the remaining cubes with an
@@ -112,8 +143,7 @@
         phase = cmd.phase;
       }
       const goal = rb.ik(arm, stepToward(ee, cmd.pos, CART_SPEED * dt)).q;
-      im.q[arm] = im.q[arm].map((v, i) => rb.toward(v, goal[i], rb.MAX_JOINT_VEL * dt));
-      im.grip[arm] = rb.toward(im.grip[arm], cmd.grip, rb.MAX_GRIP_VEL * dt);
+      rb.servoArm(im, arm, goal, cmd.grip, dt); // same servo as the plant
       updateImaginedHold(im, arm, task, bins);
     }
     return phase;
@@ -138,7 +168,9 @@
     const rb = R();
     const im = {
       q: { left: obs['state.left_arm'].slice(), right: obs['state.right_arm'].slice() },
+      qd: { left: (obs['state.left_arm_vel'] || [0, 0, 0]).slice(), right: (obs['state.right_arm_vel'] || [0, 0, 0]).slice() },
       grip: { left: obs['state.left_hand'][0], right: obs['state.right_hand'][0] },
+      gripVel: { left: (obs['state.left_hand_vel'] || [0])[0], right: (obs['state.right_hand_vel'] || [0])[0] },
       held: { left: null, right: null },
       cubes: { ...perceived.cubes },
     };
@@ -177,12 +209,13 @@
     const rnd = CR.world.rng(seed);
     const planCache = new Map();
     const mem = { latched: null, ref: null }; // per-episode policy memory (one policy per episode)
+    const perceive = createPerception();
     function getAction(obs) {
       const t0 = (globalThis.performance || Date).now();
       const text = obs['annotation.human.task_description'];
       if (!planCache.has(text)) planCache.set(text, parseInstruction(text));
       const plan = planCache.get(text);
-      const perceived = readPerception(obs);
+      const perceived = perceive(obs);
       const im = initialImagination(obs, perceived);
       if (mem.latched && perceived.cubes[mem.latched] && inBin(perceived.cubes[mem.latched], perceived.bins[mem.latched])) {
         mem.ref = { ...perceived.bins[mem.latched] }; // placed: its bin becomes the reference for the next choice
@@ -204,6 +237,6 @@
     return { getAction, get_action: getAction, modelCard: MODEL_CARD, theta };
   }
 
-  CR.groot = { H, CONTROL_HZ, ACTION_HORIZON, EXEC_STEPS, DENOISE_STEPS, MODEL_CARD, parseInstruction, createPolicy };
+  CR.groot = { H, CONTROL_HZ, createPerception, ACTION_HORIZON, EXEC_STEPS, DENOISE_STEPS, MODEL_CARD, parseInstruction, createPolicy };
   if (typeof module !== 'undefined') module.exports = CR;
 })();

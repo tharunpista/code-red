@@ -17,9 +17,7 @@
 
   // Hand the cube back to physics as a dynamic body that keeps its current vel.
   function release(ep, cube) {
-    cube.heldBy = null;
-    cube.resting = false;
-    cube.calm = 0;
+    CR.grasp.letGo(cube);
     ep.pendingRelease.add(cube);
   }
 
