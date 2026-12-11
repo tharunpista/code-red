@@ -56,9 +56,9 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 - **Fingers:** in the 3D view each Inspire finger curls until it touches the held cube, then stops, so fingers never pass through it.
 - **Not modelled:** the hand itself does not push free cubes, and grasp success is still the distance check (`graspTol`), not friction.
 
-## Hand mocap (real video → 3D)
+## Body mocap (real video → 3D body + hands)
 
-**View → Hand mocap** (Ctrl+3) runs Google MediaPipe Hand Landmarker (Apache-2.0) on real video, on the CPU: two downloaded sample clips (`web/assets/videos/`, CC0 and CC BY-SA 4.0), any video file you open, or the webcam. It draws the 21 keypoints per hand on the frame and shows the 3D keypoints (metres, relative to the hand) as a skeleton you can rotate. **Export 3D track** saves every frame's keypoints as JSON. On this laptop (i7-8665U, no GPU) it takes about 90 ms per 1080p frame and tracked a hand in 78% of frames of the sign-language sample. Fast motion, blur and hidden fingers are where it misses. The keypoints are not yet fed into the robot pipeline.
+**View → Body mocap** (Ctrl+3) runs two Google MediaPipe models (Apache-2.0) on real video, on the CPU: Pose Landmarker (33 body keypoints, head to feet) and Hand Landmarker (21 keypoints per hand). Sources: 8 downloaded real clips (`web/assets/videos/`: 3 full-body exercise clips, CC BY 3.0, and 5 sign-language/hand clips), any video file you open, or the webcam. It draws the keypoints on the frame and shows a rotatable 3D skeleton: the body in metres around the hips, with each hand attached at the body's wrist. **Export 3D track** saves every frame (body + hands) as JSON. On the squat clip the body was tracked in 100% of frames at ~100 ms per frame (pose + hands together). Distance from the camera isn't measured, and the model guesses limbs that are out of frame. Hands alone were tracked in 78% of frames of the sign-language sample; fast motion, blur and hidden fingers are where it misses. Body keypoints are not yet fed into the robot (the Teach view uses the hand).
 
 ## Teach by demonstration (RGB mocap → skill → physics sim)
 
@@ -153,8 +153,8 @@ web/ui/viewer.js          3D view + denoise trace
 web/ui/app.js             controls, live loop, batch, exports, WebM recording
 web/ui/recon-view.js      3D reconstruction view
 web/ui/pipeline.js        pipeline page controller
-web/mocap.html            hand mocap view (real video → 3D keypoints)
-web/ui/mocap.js           MediaPipe hand tracking, 2D overlay, 3D skeleton, JSON export
+web/mocap.html            body + hand mocap view (real video → 3D keypoints)
+web/ui/mocap.js           MediaPipe pose + hand tracking, 2D overlay, 3D body skeleton, JSON export
 web/teach.html            teach-by-demonstration view
 web/ui/teach.js           webcam demos on a virtual table, train, run/evaluate in the sim
 web/core/teach.js         demo segmentation, task matching, skill learning, skill policy, evaluation

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CODE RED // Hand mocap</title>
+<title>CODE RED // Body mocap</title>
 <style>
   :root { --bg: #0b0e10; --panel: #12171a; --line: #23302f; --ink: #e6ecea; --dim: #8fa19c; --cyan: #5ee6e6; --lime: #b8f56c; --warn: #f2cf5b; }
   * { box-sizing: border-box; }
@@ -33,16 +33,19 @@
 </head>
 <body>
 <main>
-  <div class="kicker">H2R-Sort · real video · RGB hand motion capture</div>
-  <h1>Hand mocap: 2D video → 3D hand</h1>
-  <div class="notice"><b>REAL VIDEO, REAL MODEL.</b> Hands are tracked by Google MediaPipe Hand Landmarker (Apache-2.0), running on this computer's CPU. Each frame gives 21 keypoints per hand with 3D coordinates in metres, measured relative to the hand (not its position in the room; the pipeline's table markers supply that). Placement of two hands side by side in the 3D view is approximate.</div>
+  <div class="kicker">H2R-Sort · real video · RGB full-body motion capture</div>
+  <h1>Body mocap: 2D video → 3D body + hands</h1>
+  <div class="notice"><b>REAL VIDEO, REAL MODEL.</b> The whole body is tracked by Google MediaPipe Pose Landmarker (33 keypoints: head, shoulders, elbows, wrists, hips, knees, ankles, feet) and the hands by Hand Landmarker (21 keypoints each), both Apache-2.0, running on this computer's CPU. 3D coordinates are in metres around the hips; hands are attached at the body's wrists. Distance from the camera is not measured (one camera), and body parts out of frame are hidden.</div>
   <div class="grid">
     <section class="card">
       <h2>2D input · keypoints drawn on the frame</h2>
       <div class="stage"><video id="video" playsinline muted controls></video><canvas id="overlay"></canvas></div>
       <div class="row">
         <select id="sample" aria-label="Sample video">
-          <option value="assets/videos/sign-alphabet-ghana.webm">Sample: sign-language alphabet (51 s)</option>
+          <option value="assets/videos/body-squat.webm">Full body: squat (7 s)</option>
+          <option value="assets/videos/body-shoulder-press.webm">Full body: shoulder press (7 s)</option>
+          <option value="assets/videos/body-deadlift.webm">Full body: deadlift (7 s)</option>
+          <option value="assets/videos/sign-alphabet-ghana.webm">Upper body + hands: sign-language alphabet (51 s)</option>
           <option value="assets/videos/hand-wave.webm">Sample: hand wave (5 s)</option>
           <option value="assets/videos/nsl-my-dear-friend.webm">Sample: Nigerian Sign Language "My dear friend" (5 s)</option>
           <option value="assets/videos/nsl-yes-i-am-a-woman.webm">Sample: Nigerian Sign Language "Yes, I am a woman" (8 s)</option>
@@ -59,7 +62,7 @@
       <div class="stage" id="view3d"></div>
       <div class="stats">
         <div class="stat"><label>status</label><b id="s-status">loading model</b></div>
-        <div class="stat"><label>hands now</label><b id="s-hands">—</b></div>
+        <div class="stat"><label>body / hands</label><b id="s-hands">—</b></div>
         <div class="stat"><label>frames tracked</label><b id="s-tracked">—</b></div>
         <div class="stat"><label>tracking speed</label><b id="s-ms">—</b></div>
       </div>
