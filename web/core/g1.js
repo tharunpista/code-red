@@ -10,13 +10,17 @@
   const STANCE = { hip_pitch: -0.25, knee: 0.5, ankle_pitch: -0.25 };
   // Inspire hand base frame: fingers along -y (knuckles at y = -0.137), palm surface on the -x side (thumb side).
   const HAND_LINK = { left: 'L_hand_base_link', right: 'R_hand_base_link' };
-  const GRASP_IN_PALM = { left: [-0.05, -0.11, 0.004], right: [-0.05, -0.11, -0.004] }; // cube centre in a power grasp
+  // cube centre in the grasp, sitting toward the pinky side of the palm so the lowest finger clears the table
+  // at the finger roots, so the fingers curl around the cube's far face (a power grasp, not a palm press)
+  const GRASP_IN_PALM = { left: [-0.05, -0.145, -0.016], right: [-0.05, -0.145, 0.016] };
   // grip = 1 targets (rad) for the 6 actuated joints; distal joints follow through URDF mimic multipliers
   const HAND_CLOSE = { thumb_proximal_yaw: 1.1, thumb_proximal_pitch: 0.45, index_proximal: 1.0, middle_proximal: 1.0, ring_proximal: 1.0, pinky_proximal: 1.0 };
   const THUMB_OPEN_YAW = 0.6; // thumb rests partly opposed, like the Inspire hand's ready pose
   const ARM_JOINTS = ['shoulder_pitch', 'shoulder_roll', 'shoulder_yaw', 'elbow', 'wrist_roll', 'wrist_pitch', 'wrist_yaw'];
-  const DOWN = [0, -1, 0.25]; // finger direction preference (down, slightly forward)
-  const REACH_BLEND = 0.5; // weight of the shoulder->target direction in the finger direction
+  // Side grasp: fingers point forward along the table, tilted down only slightly, so the curled fingers
+  // wrap the cube's side faces at its own height instead of stabbing down into the tabletop.
+  const PALM_ROLL = 1.0; // downward share of the palm-normal goal (0 = palm vertical)
+  const FINGER_TILT = 0.12; // downward component of the finger direction (rise over run)
   // G1 elbow: 0 = forearm at 90 deg to the upper arm, + straightens (~1.57 = straight), - flexes further
   const ELBOW_MAX = 1.35, ELBOW_REST = 0.2; // IK stops short of a locked-straight arm; rest = slightly open bend
   const MAX_STEP = 0.15, DAMPING = 4e-4; // rad per iteration; DLS lambda^2
@@ -121,7 +125,8 @@
     const rows = () => {
       const T = armFk(side, q), g = graspPoint(side, T), f = fingerDir(side, T), p = palmNormal(side, T);
       // palm faces inboard (toward the body midline) so the fingers wrap the cube from the outside
-      const inward = [-Math.sign(CR.robot ? CR.robot.SHOULDER[side].x : side === 'left' ? 1 : -1), 0, 0];
+      const sx = -Math.sign(CR.robot ? CR.robot.SHOULDER[side].x : side === 'left' ? 1 : -1), ir = Math.hypot(1, PALM_ROLL);
+      const inward = [sx / ir, -PALM_ROLL / ir, 0]; // palm faces inboard and partly down, so the finger row lies flatter
       return [tgt[0] - g[0], tgt[1] - g[1], tgt[2] - g[2], wDir * (fx[0] - f[0]), wDir * (fx[1] - f[1]), wDir * (fx[2] - f[2]), wDir * (inward[0] - p[0]), wDir * (inward[1] - p[1]), wDir * (inward[2] - p[2]), -wPose * q[roll], -wPose * q[yaw], wPose * (ELBOW_REST - q[elbow])];
     };
     dls(names, q, iters, rows);
@@ -142,11 +147,11 @@
     return { [HAND_LINK[side]]: t };
   }
 
-  // Fingers point along a blend of "away from the shoulder" and DOWN.
+  // Fingers point horizontally away from the shoulder (toward the target), tilted slightly down.
   function fingerGoal(side, tgt) {
     const s = SHOULDER_CACHE[side] || (SHOULDER_CACHE[side] = shoulder(side));
-    const away = norm([tgt[0] - s.x, tgt[1] - s.y, tgt[2] - s.z]), down = norm(DOWN);
-    return norm(away.map((v, k) => REACH_BLEND * v + (1 - REACH_BLEND) * down[k]));
+    const flat = norm([tgt[0] - s.x, 0, tgt[2] - s.z]);
+    return norm([flat[0], -FINGER_TILT, flat[2]]);
   }
   const norm = (v) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
   const SHOULDER_CACHE = {};

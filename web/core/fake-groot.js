@@ -112,7 +112,8 @@
     };
   }
 
-  const armFor = (bin) => (bin.x > 0.01 ? 'left' : 'right'); // robot faces +z: its left is +x
+  // Arm for a cube: latched once chosen (so camera noise near the midline can't swap hands mid-reach), else the nearer hand.
+  const armFor = (color, cube, mem) => (mem && mem.latched === color && mem.arm ? mem.arm : R().nearestArm(cube));
 
   // Language gives scope + default order. A post-trained theta re-ranks the remaining cubes with an
   // object-relative score: -w * distance(previous placement bin, cube) + b[color]  (fit in core/h2r.js).
@@ -121,7 +122,7 @@
     for (const arm of R().ARMS) if (im.held[arm]) return { color: im.held[arm], arm };
     const open = plan.filter((color) => im.cubes[color] && bins[color] && !inBin(im.cubes[color], bins[color]));
     if (!open.length) return null;
-    const pick = (color) => ({ color, arm: armFor(bins[color]) });
+    const pick = (color) => ({ color, arm: armFor(color, im.cubes[color], mem) });
     if (mem && open.includes(mem.latched)) return pick(mem.latched);
     if (!theta) return pick(open[0]);
     const ref = mem && mem.ref;
@@ -222,7 +223,7 @@
         mem.latched = null;
       }
       const task = pickTask(im, plan, perceived.bins, theta, mem);
-      if (task) mem.latched = task.color;
+      if (task) Object.assign(mem, { latched: task.color, arm: task.arm });
       const ref = [];
       let phase = null;
       for (let h = 0; h < ACTION_HORIZON; h++) {

@@ -232,14 +232,14 @@
     return { pos: a.pos, grip: a.arrived ? 1 : 0, phase: a.phase };
   }
 
-  const armFor = (bin) => (bin.x > 0.01 ? 'left' : 'right');
+  const armFor = (color, cube, mem) => (mem && mem.latched === color && mem.arm ? mem.arm : R().nearestArm(cube)); // latched, else nearer hand
 
   // Learned preference: counts[color][k] = times this colour was picked k-th. Ties go to the cube nearest the last bin.
   function pickTask(im, bins, skill, mem) {
     for (const arm of R().ARMS) if (im.held[arm]) return { color: im.held[arm], arm };
     const open = W().COLORS.filter((c) => im.cubes[c] && bins[c] && !inBin(im.cubes[c], bins[c]));
     if (!open.length) return null;
-    const pick = (color) => ({ color, arm: armFor(bins[color]) });
+    const pick = (color) => ({ color, arm: armFor(color, im.cubes[color], mem) });
     if (open.includes(mem.latched)) return pick(mem.latched);
     const rank = Object.keys(im.cubes).length - open.length, ref = mem.ref || { x: 0, z: 0 };
     const score = (c) => (skill.order.counts[c] || [])[rank] || 0;
@@ -316,7 +316,7 @@
       }
       const task = pickTask(im, per.bins, skill, mem);
       if (task) trackOrigin(mem, im, task, per.cubes[task.color]);
-      if (task) mem.latched = task.color;
+      if (task) Object.assign(mem, { latched: task.color, arm: task.arm });
       ctx.origin = mem.origin;
       const action = [];
       let phase = null;

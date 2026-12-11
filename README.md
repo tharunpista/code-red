@@ -57,6 +57,7 @@ GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Uni
 - **Alignment:** the closing fingers take a cube only if it is between them: under 16 mm horizontally and 20 mm vertically from the grasp point (`ALIGN` in `runner.js`), and still within `graspTol`. Otherwise a `miss` is logged, with the offsets.
 - **Hand collider:** each hand has a kinematic 4 × 3 × 4 cm palm box centred 4.8 cm above the grasp point, moving with the hand's velocity. It pushes free cubes it sweeps into. Its underside is 8 mm above a correctly gripped cube's top, so grasping from above never touches it. The fingers themselves have no collider, so a closing hand at cube height does not nudge a cube it misses; the palm does when it sweeps into one.
 - **Fingers:** in the 3D view each Inspire finger curls until it touches the held cube, then stops, so fingers never pass through it.
+- **Hand choice and grasp shape:** the hand nearer the cube does the pick (both G1 arms reach every bin), latched once chosen so camera noise near the midline can't swap hands mid-reach. The G1 hand grasps from the side: fingers forward and nearly level, palm rolled partly down, the cube seated at the finger roots so the middle, ring and pinky fingers curl around it and stop on its faces. Over 5 checked episodes no finger point goes below the tabletop (lowest 2.5–8 mm above it).
 - **Not modelled:** the arm links and fingers don't collide with anything (only the palm box does), the grip force is a single number (no per-finger contact), and the hand has no orientation, so the cube's wobble is its own.
 
 Measured with the same seeds (100 episodes from seed 1847; stress = perception noise, calibration bias and policy residual all 3× default):
@@ -66,9 +67,9 @@ Measured with the same seeds (100 episodes from seed 1847; stress = perception n
 | nominal success | 100% | 100% |
 | zero noise | 100% | 100% |
 | degraded ×2 | 97% | 100% |
-| stress ×3 | 74% | 87% |
+| stress ×3 | 74% | 89% |
 | taught skill (`evaluateSkill`, nominal) | 100% | 100% |
-| mean episode time, nominal | 7.37 s | 7.96 s |
+| mean episode time, nominal | 7.37 s | 7.40 s |
 | 100-episode nominal batch, Node | about 1.5–1.7 s | about 2.6–2.9 s |
 | bump 15 steps after the first grasp, 200 seeds | 198/200 | 200/200 |
 
@@ -136,9 +137,9 @@ The page has presets for these. Measured over 100 episodes from seed 1847:
 | preset | task success | grasp misses / ep |
 |---|---|---|
 | zero | 100% | 0 |
-| nominal | 100% | 0.12 (recovered by re-grasping) |
+| nominal | 100% | 0.07 (recovered by re-grasping) |
 | degraded ×2 | 100% | 1.1 |
-| stress ×3 | 87% | 6.8 |
+| stress ×3 | 89% | 7.0 |
 
 ## Evidence contract
 

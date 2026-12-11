@@ -71,7 +71,7 @@
   function gateRetarget(targets) {
     let maxResidual = 0;
     const arms = targets.map((t) => {
-      const arm = t.place.x > 0.01 ? 'left' : 'right';
+      const arm = RB().nearestArm(t.pick); // same rule as the robot policy: the hand nearer the cube
       for (const p of [t.pick, { ...t.pick, y: 0.95 }, { x: t.place.x, y: 0.9, z: t.place.z }]) maxResidual = Math.max(maxResidual, RB().ik(arm, p).err);
       return arm;
     });

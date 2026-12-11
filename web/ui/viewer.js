@@ -149,7 +149,8 @@
       const q = G.stanceQ();
       for (const arm of RB.ARMS) {
         const ee = RB.fk(arm, robot.q[arm]).ee;
-        const sol = G.solveArm(arm, ee, armQ[arm], 6, 4e-3); // warm-started; 4 mm is invisible at this scale and keeps it fast
+        // warm-started from the last frame (6 iterations, 4 mm is invisible); the very first frame solves fully
+        const sol = G.solveArm(arm, ee, armQ[arm], armQ[arm] ? 6 : 80, 4e-3);
         armQ[arm] = Object.fromEntries(G.armNames(arm).map((n) => [n, sol.q[n]]));
         Object.assign(q, armQ[arm]);
         const held = world.cubes.find((c) => c.heldBy === arm);

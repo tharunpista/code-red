@@ -150,8 +150,11 @@
     return dims;
   }
 
+  // The hand nearer the cube does the pick (both G1 arms reach every bin, so the far bin is never a reason to switch).
+  const nearestArm = (p) => ARMS.reduce((best, arm) => (Math.hypot(p.x - SHOULDER[arm].x, p.z - SHOULDER[arm].z) < Math.hypot(p.x - SHOULDER[best].x, p.z - SHOULDER[best].z) ? arm : best));
+
   CR.robot = {
-    L1, L2, SHOULDER, LIMITS, LAYOUT, ACTION_DIM, ARMS, MAX_JOINT_VEL, MAX_GRIP_VEL, MAX_JOINT_ACC, MAX_GRIP_ACC,
+    nearestArm, L1, L2, SHOULDER, LIMITS, LAYOUT, ACTION_DIM, ARMS, MAX_JOINT_VEL, MAX_GRIP_VEL, MAX_JOINT_ACC, MAX_GRIP_ACC,
     fk, ik, homeQ, makeRobot, stepRobot, servoStep, servoArm, JOINT_SERVO, GRIP_SERVO, toward, toAction43, fromAction43, activeDims,
   };
   if (typeof module !== 'undefined') module.exports = CR;
