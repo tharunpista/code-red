@@ -1,0 +1,134 @@
+# CODE RED — H2R-SORT Simulation
+
+**Run it as a desktop app:** `npm install` once, then `npm start`. The window opens on the simulator; **View → Human-video pipeline** (Ctrl+2) switches views, and Ctrl+1 comes back. The app (Electron, `app/main.js`) serves this folder over a private `app://` scheme and uses the bundled Three.js in `node_modules`, so it runs offline. Double-clicking the HTML files no longer works, because browsers block module imports from `file://`.
+
+The simulator runs a seeded table-top simulation in which a Unitree G1 humanoid (29 DoF + 5-finger Inspire hands, rendered from Unitree's own URDF and meshes) sorts red, blue and yellow cubes into matching bins. A **mock GR00T-N1.6-like policy** drives it. Success rates are computed from simulated state.
+
+- `index.html` is the earlier scripted UI demo. Its motion is animated and its "86%" is hardcoded. Use `simulation.html` for any numbers.
+- `recordings.html` is the standalone WebM/JSON recorder from the earlier package.
+
+**The pipeline view is the PS-02 style human-video → robot pipeline.** It follows the team deck (`H2R_SORT_CodeRed_Template_BlockDiagram_Spaced.pptx`). Details are in the section below.
+
+## Human-video pipeline (`pipeline.html`)
+
+The organisers' Track 4 / PS-02 pages ([codered26.xyz](https://www.codered26.xyz/tracks/track-4/problems/ps-2)) link **no demo video and no dataset**. The brief asks teams to record their own 30–60 demos across 10 or more layouts. Until those exist, `core/human-demo.js` renders **30 synthetic human demo clips** (10 layouts × 3 takes, 10 fps, 320×240) with ground truth. "SYNTHETIC" is marked on every frame and in every export. You can also upload your own clip.
+
+| Stage | What runs |
+|---|---|
+| 01 capture | Synthetic clip, or an uploaded video (decoded in the browser at 10 fps; never uploaded anywhere). |
+| 02 calibrate | Four magenta fiducials at known metric positions give a homography. The camera pose comes from it plus intrinsics. One larger anchor marker fixes identity, and handedness fixes direction. For real video without markers, click 4 points instead. |
+| 03 2D→3D | Colour-blob detection lifts cubes and the hand onto metric table planes. Scale comes from the fiducials. Height is **not observable** from one camera: resting cubes use their known centre height, and carried cubes use a 0.15 m prior. Segmentation is cube-first: a pick is a displacement over 8 cm, and its timing is walked back from there. Bin colours are read from pixels. |
+| 04 retarget | Object-relative pick/place targets go to IK, with a residual check. Wrist motion is never copied into joints (the brief forbids it). |
+| 05 gates | Perception (fiducial reprojection ≤ 3 px, rest-window coverage ≥ 0.8, hand present at the grasp), drop/wrong bin, IK residual, physics replay in the sim, and integrity (monotonic timestamps, finite values, shapes). Reason codes: `LOW_CONFIDENCE OCCLUSION IK_FAIL DROP OBJECT_DRIFT INVALID_SCHEMA`. `COLLISION` can't fire, because the robot's links have no collision model (cubes do; see Physics). |
+| 06 package | LeRobot-v2-*style* JSON (not parquet): `meta.info`, `tasks`, `modality`, a `rejected` list, and per-episode lineage (clip, frames, calibration) plus 20 Hz rows (`observation.state` 8-D, `action` 43-D). |
+| 07 mock post-train | Gradient descent on NLL fits a softmax next-cube model: `-w·distance(previous bin, cube) + b[colour]`. It's trained three times on matched data: human-derived, scripted control, and shuffled-clip negative control. |
+| 08 evaluate | 30 held-out seeds (9000–9029, disjoint from demo layouts 5000–5009). Reports cubes /90, full successes /30, drops, retries, time, falls (N/A, fixed base), and paired 95% CIs in percentage points. |
+| 09 execute | The fake GR00T (base or adapted) runs a held-out seed in 3D. |
+
+Measured results (nominal noise):
+- **2D→3D:** the 24 clean clips recover rest poses within 1.5 mm; the demonstrated order is recovered in 30/30 clips, defect clips included.
+- **Gates:** all 6 injected defects are rejected (camera bump → `LOW_CONFIDENCE`, occluder → `OCCLUSION`, fumbled drop → `DROP`), and all clean clips are accepted.
+- **Training:**
+  - Human data learns nearest-first (w ≈ 42/m) and changes the pick order on 47% of held-out seeds.
+  - The scripted control reproduces the planner exactly.
+  - The shuffled control learns nothing (NLL only falls from 0.90 to 0.83).
+- **Human − scripted:** 0 pp success (both at ceiling), +0.03 s [−0.15, 0.21] time. That's a null result. With a mock policy it shows the harness works, not that the method works.
+
+**Not a PS-02 submission.** PS-02 scores real Isaac Sim rollouts and a real GR00T N1.5/N1.6 checkpoint with training logs. This prototype shows the pipeline, gates, data contract and evaluation design.
+
+## Robot model (Unitree G1)
+
+GR00T N1.6 is a policy, not a robot. NVIDIA's N1.6 release shows it on the **Unitree G1** (its research page has G1 loco-manipulation demos, and its Isaac Lab-Arena G1 pick-and-place task uses N1.6), so that's the body shown here, with the 5-finger Inspire hands. The G1 is built from Unitree's published description: `g1_29dof_rev_1_0_with_inspire_hand_DFQ.urdf` (saved as `assets/g1/g1_inspire.urdf`) and its STL meshes, from `unitreerobotics/unitree_ros` at the commit in `assets/g1/SOURCE_COMMIT`, under BSD-3-Clause (full licence in `assets/g1/LICENSE`).
+
+- **Meshes:** `node tools/pack-g1.js` packs them into `assets/g1/g1-model.js` (vertex clustering at 1 mm, 0.5 mm for the hands: 344k triangles, 4.1 MB) as a plain script. The logo mesh is left out.
+- **Kinematics:** `core/g1.js` runs URDF forward kinematics, a 7-DoF arm IK with a fingers-forward-down preference and a natural-posture preference, and Inspire finger closing (6 actuated joints per hand; the distal joints follow the URDF mimic couplings). The rendered hand tracks the sim's grasp point within 4 mm, at about 8 ms per frame in Node. The 43-D action layout keeps 7 hand slots per side.
+- **World scale:** the table, bins and spawn area are scaled to the G1's real reach (shoulder at 1.06 m, about 0.45 m to the grasp point). The robot faces +z, so its left arm is at +x.
+- **What moves:** the legs and waist hold a fixed standing stance (fixed base). Only the arms and hands move. There is no balance and no collision between robot links.
+- **Rest pose:** an idle arm rests with its upper arm down and its hand by the waist, in front of the table edge (0.81 m), rather than held up in front of the chest.
+- **Look:** crease-aware normals (seams sharper than 30° stay hard), image-based studio lighting with ACES tone mapping, and the URDF's own two-tone scheme as materials (satin covers, titanium structure, dark waist and wrist housings, rubberised fingers, gloss-black visor).
+
+## Physics
+
+`core/physics.js` is a small rigid-body engine for the cubes, written for this project with no dependency. Each cube has position, velocity, orientation and spin under gravity. Sequential-impulse contacts with Coulomb friction (μ 0.5) and restitution (0.3) act against the floor, the table, every bin floor and wall, and the other cubes. It runs 8 substeps per 60 Hz step and is deterministic, so a seed replays exactly.
+
+- **Free cubes** fall, bounce, tumble, slide and stack. A cube that hits a bin rim can bounce out or land in the next bin; only a cube resting inside its own bin counts.
+- **Held cubes** are a contact-triggered attachment, not a friction grasp. The cube stays where the fingers closed (no snap to the hand centre), moves with the hand as a kinematic body that pushes anything it touches, and leaves with the hand's velocity on release.
+- **Fingers:** in the 3D view each Inspire finger curls until it touches the held cube, then stops, so fingers never pass through it.
+- **Not modelled:** the hand itself does not push free cubes, and grasp success is still the distance check (`graspTol`), not friction.
+
+## What is real and what is mock
+
+| Part | Status |
+|---|---|
+| World | A real (simple) simulation: a seeded 60 Hz loop, gravity on falling cubes, and support from table, bin floor, bin rim and stacked cubes. |
+| Robot | A fixed-base upper body with two 3-DOF arms and grippers. It has analytic IK, joint limits and velocity limits. |
+| Grasping | A contact rule: a cube attaches only if the closing gripper is within 22 mm of its centre. Otherwise the event is logged as a `miss`. |
+| Success | Read from the final state: each cube must be resting inside its own bin, below the rim. |
+| Policy | **Mock.** No neural net, no NVIDIA weights. Only a GR00T-style *interface shape* is imitated (not verified against the real Isaac-GR00T configs). |
+| Physics engine / Isaac Sim | **Not used.** There's no rigid-body solver: no friction, no tipping, and cubes don't collide with arms. |
+
+## Mock GR00T (`core/fake-groot.js`)
+
+The policy entry point is `policy.get_action(obs)` (alias `getAction`). It returns `action` (16 × 43) plus per-part slices `action.left_arm`, `action.right_hand`, etc. The observation dict uses GR00T-style keys:
+- `video.ego_view` holds head-camera detections with Observation2D pixel coordinates and Pose3D positions.
+- `state.left_arm`, `state.right_arm`, `state.left_hand` and `state.right_hand` hold joint and gripper state.
+- `annotation.human.task_description` holds the language instruction.
+
+Each call works in two stages:
+- **"System 2"**: parses the instruction into an ordered colour plan. Changing the text changes the pick order and which cubes are in scope.
+- **"System 1"**: rolls a scripted IK expert forward 16 steps. It then runs 4 flow-matching-style Euler steps from seeded noise toward that reference, plus a small residual error, and returns a **16 × 43 action chunk**.
+
+The sim executes 8 of the 16 actions at 20 Hz, then queries the policy again (receding horizon). Latency is measured, not invented.
+
+43-D action layout (G1-style): legs `0–11`, waist `12–14`, left arm `15–21`, right arm `22–28`, left hand `29–35`, right hand `36–42`. The mock drives shoulder pitch, shoulder yaw, elbow and the hand blocks. Every other DoF is held at home.
+
+## Where failures come from
+
+There are three noise sources, each on its own RNG stream:
+- per-query perception noise
+- a per-episode camera calibration bias
+- policy residual error
+
+The page has presets for these. Measured over 100 episodes from seed 1847:
+
+| preset | task success | grasp misses / ep |
+|---|---|---|
+| zero | 100% | 0 |
+| nominal | 100% | 0.09 (recovered by re-grasping) |
+| degraded ×2 | 97% | 3.1 |
+| stress ×3 | 74% | 7.6 |
+
+## Evidence contract
+
+`Observation2D → Pose3D → SkillEvents → Action43D → EpisodeResult`
+
+**Export JSON manifest** downloads a file with:
+- the seed, the noise and tolerance settings, the 43-D layout and the policy disclaimer
+- the summary and every episode with its events
+
+Re-running the same seed and settings reproduces it exactly; only wall-clock latency differs.
+
+## Files
+
+```
+simulation.html      page (Three.js 0.170 from jsDelivr via importmap; sim works without it)
+core/world.js        scene, RNG, success check
+core/physics.js      rigid-body cube physics (gravity, friction, restitution, tumbling, stacking)
+core/robot.js        FK/IK, limits, 43-D action layout
+core/fake-groot.js   mock policy
+core/runner.js       episode loop, grasp contact, events, batch, manifest
+ui/viewer.js         3D view + denoise trace
+ui/app.js            controls, live loop, batch, exports, WebM recording
+pipeline.html        human-video → robot pipeline page
+core/g1.js           Unitree G1 URDF kinematics, 7-DoF arm IK, Inspire 5-finger hands
+assets/g1/           vendored G1 URDF, meshes, licence; g1-model.js is generated by tools/pack-g1.js
+core/raster.js       look-at camera + tiny RGBA rasterizer (same frames in browser and Node)
+core/human-demo.js   synthetic human demo clips with ground truth and injected defects
+core/lift3d.js       detection, fiducial calibration, 2D→3D lifting, cube-first segmentation
+core/h2r.js          gates, retargeting, replay, dataset packaging, mock post-training, evaluation
+ui/recon-view.js     3D reconstruction view
+ui/pipeline.js       pipeline page controller
+test/*.test.js       node --test (run in this folder; no dependencies)
+```
+
+Present it as a prototype/emulator. Never present it as Isaac Sim, GR00T or real-robot results.

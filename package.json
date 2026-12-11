@@ -1,0 +1,17 @@
+{
+  "name": "code-red-h2r-sim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CODE RED H2R-Sort desktop app: synthetic G1 simulation with a mock GR00T-N1.6-like policy, and the human-video 2D->3D pipeline",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

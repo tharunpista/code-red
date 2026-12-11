@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CODE RED // Simulation</title>
+<style>
+:root{--bg:#0a0d0d;--panel:#111817;--panel2:#17201e;--line:#2b3935;--ink:#e8f0e9;--muted:#899690;--lime:#baf56c;--cyan:#72dfe0;--red:#ff7067}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:7px 10px}
+button{cursor:pointer}button.primary{background:var(--lime);color:#0a0d0d;border-color:var(--lime);font-weight:600}button:disabled{opacity:.5;cursor:default}
+main{max-width:1500px;margin:auto;padding:22px 26px}
+header{display:flex;justify-content:space-between;gap:16px;align-items:end;margin-bottom:12px}
+h1{margin:4px 0;font-size:24px}.eyebrow,.mono{font:11px monospace;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.notice{border:1px solid #6b5a2a;background:#1c1a10;color:#f2d98b;padding:9px 13px;border-radius:4px;margin-bottom:14px;font-size:13px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:13px}
+.card h2{margin:0 0 10px;font:600 11px monospace;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+#viewport{position:relative;min-height:300px;color:var(--muted)}#viewport canvas{display:block;width:100%;border-radius:4px}
+.overlay{position:absolute;left:10px;top:10px;font:11px monospace;color:var(--cyan);background:#080b0bcc;padding:6px 8px;border-radius:3px;pointer-events:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.row label{font:11px monospace;color:var(--muted)}
+textarea{width:100%;min-height:56px;resize:vertical}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}.metric{background:var(--panel2);border-radius:4px;padding:8px}
+.metric label{display:block;font:10px monospace;color:var(--muted);text-transform:uppercase}.metric b{font-size:16px}
+.pill{font:11px monospace;padding:3px 8px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}.pill.ok{color:var(--lime);border-color:var(--lime)}.pill.bad{color:var(--red);border-color:var(--red)}
+#log{height:190px;overflow:auto;font:12px monospace;white-space:pre;color:var(--muted)}
+.ev-grasp,.ev-place,.ev-success{color:var(--lime)}.ev-miss,.ev-drop,.ev-failure{color:var(--red)}.ev-release,.ev-transport,.ev-lift{color:var(--cyan)}
+.sub{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+canvas#obs2d{width:100%;background:#0b100f;border-radius:4px}
+table{width:100%;border-collapse:collapse;font:12px monospace}th,td{text-align:left;padding:5px 7px;border-bottom:1px solid var(--line)}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}tr.fail td{color:var(--red)}
+.tablewrap{max-height:340px;overflow:auto}
+footer{margin-top:16px;color:var(--muted);font-size:12px}
+@media (max-width:1000px){.grid,.sub{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">H2R-SORT · seeded kinematic sim · mock VLA policy</div>
+      <h1>CODE RED simulation</h1>
+    </div>
+    <span><a class="mono" href="pipeline.html" style="color:var(--cyan);margin-right:12px">human-video pipeline →</a><span class="pill" id="outcome">IDLE</span></span>
+  </header>
+  <div class="notice"><b>SYNTHETIC SIMULATION.</b> This is not Isaac Sim and not NVIDIA GR00T. The policy is a scripted <b>GR00T-N1.6-like mock</b>: it has a GR00T-style interface (observation dict in, 16×43 action chunk out, flow-style denoising), but no neural network. Success rates are computed from simulated state. Robot model: Unitree G1 URDF and meshes, BSD-3-Clause, © Unitree Robotics (assets/g1/LICENSE). <span id="policy-card"></span></div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>World · orbit to inspect · cyan → lime = denoise steps of the current action chunk</h2>
+      <div id="viewport"><div class="overlay">phase <span id="m-phase">—</span> · task <span id="m-task">—</span></div></div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <h2>Episode</h2>
+        <textarea id="instruction" aria-label="Language instruction"></textarea>
+        <div class="row" style="margin-top:8px">
+          <label for="seed">seed</label><input id="seed" type="number" value="1847" style="width:90px">
+          <label for="preset">noise</label>
+          <select id="preset"><option value="zero">zero</option><option value="nominal" selected>nominal</option><option value="degraded">degraded ×2</option><option value="stress">stress ×3</option></select>
+        </div>
+        <div class="row">
+          <button class="primary" id="run">Run episode</button><button id="pause">Pause / resume</button>
+          <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        </div>
+        <div class="row"><button id="record">Record episode (WebM)</button></div>
+        <div class="mono">plan (from language): <span id="plan">—</span></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>Live</h2>
+        <div class="metrics">
+          <div class="metric"><label>sim time</label><b id="m-time">—</b></div>
+          <div class="metric"><label>placed</label><b id="m-placed">—</b></div>
+          <div class="metric"><label>policy calls</label><b id="m-calls">—</b></div>
+          <div class="metric"><label>last latency</label><b id="m-lat">—</b></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px"><h2>SkillEvents</h2><div id="log"></div></div>
+    </aside>
+  </div>
+
+  <div class="sub">
+    <section class="card">
+      <h2>Observation2D · head camera detections handed to the policy</h2>
+      <canvas id="obs2d" width="480" height="360"></canvas>
+    </section>
+    <section class="card">
+      <h2>Batch · 100 episodes from seed <button id="batch" class="primary" style="float:right">Run 100 episodes</button></h2>
+      <div class="metrics">
+        <div class="metric"><label>task success</label><b id="b-rate">—</b></div>
+        <div class="metric"><label>object success</label><b id="b-obj">—</b></div>
+        <div class="metric"><label>mean sim time</label><b id="b-time">—</b></div>
+        <div class="metric"><label>grasp misses / ep</label><b id="b-miss">—</b></div>
+        <div class="metric"><label>mean policy latency</label><b id="b-lat">—</b></div>
+        <div class="metric"><label>progress</label><b id="b-progress">—</b></div>
+      </div>
+      <div class="mono" style="margin:8px 0">failures: <span id="b-fail">—</span></div>
+      <button id="export">Export JSON manifest</button>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:14px">
+    <h2>EpisodeResult table · click a row to replay that seed</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>seed</th><th>result</th><th>objects</th><th>sim s</th><th>policy calls</th><th>misses</th><th>failure</th></tr></thead>
+      <tbody id="episodes"></tbody>
+    </table></div>
+  </section>
+
+  <footer>Contract: <code>Observation2D → Pose3D → SkillEvents → Action43D → EpisodeResult</code>. Tests: <code>node --test</code> in this folder.</footer>
+</main>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script src="core/physics.js"></script>
+<script src="core/world.js"></script>
+<script src="core/robot.js"></script>
+<script src="core/fake-groot.js"></script>
+<script src="core/runner.js"></script>
+<script src="assets/g1/g1-model.js"></script>
+<script src="core/g1.js"></script>
+<script src="ui/viewer.js"></script>
+<script src="ui/app.js"></script>
+</body>
+</html>

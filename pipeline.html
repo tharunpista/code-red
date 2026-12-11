@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CODE RED // H2R-SORT pipeline</title>
+<style>
+:root{--bg:#0a0d0d;--panel:#111817;--panel2:#17201e;--line:#2b3935;--ink:#e8f0e9;--muted:#899690;--lime:#baf56c;--cyan:#72dfe0;--red:#ff7067}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+button,input,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:6px 9px}
+button{cursor:pointer}button.primary{background:var(--lime);color:#0a0d0d;border-color:var(--lime);font-weight:600}button:disabled{opacity:.5;cursor:default}
+main{max-width:1500px;margin:auto;padding:20px 24px}
+header{display:flex;justify-content:space-between;align-items:end;gap:14px;margin-bottom:10px}h1{margin:4px 0;font-size:23px}
+.eyebrow,.mono{font:11px monospace;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.notice{border:1px solid #6b5a2a;background:#1c1a10;color:#f2d98b;padding:9px 13px;border-radius:4px;margin-bottom:12px;font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0}
+.card h2{margin:0 0 9px;font:600 11px monospace;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+canvas.full{width:100%;display:block;background:#0b100f;border-radius:4px}
+#recon3d canvas,#robot3d canvas{width:100%;display:block;border-radius:4px}
+.v3d{position:relative;min-height:240px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12px monospace}th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+tr.rej td{color:var(--red)}tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}
+.tablewrap{max-height:300px;overflow:auto}
+pre{font:12px monospace;white-space:pre-wrap;color:var(--muted);margin:6px 0 0}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.steps span{font:11px monospace;padding:4px 8px;border:1px solid var(--line);border-radius:3px;color:var(--muted)}
+@media (max-width:1050px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div class="eyebrow">H2R-SORT · human video → robot supervision · team XP Robotics</div><h1>Human-to-robot pipeline (synthetic prototype)</h1></div>
+    <a class="mono" href="simulation.html" style="color:var(--cyan)">open robot simulation →</a>
+  </header>
+  <div class="notice"><b>SYNTHETIC / MOCK.</b> The organisers published no demo video or dataset (the brief asks teams to record their own), so these 30 human demonstration clips are rendered synthetically, with ground truth for scoring. The robot side is the CODE RED kinematic sim plus the <b>GR00T-N1.6-like mock</b> policy. This is not Isaac Sim and not real GR00T fine-tuning. "Post-training" fits a small next-cube model. Numbers here are not PS-02 results. Robot model: Unitree G1 URDF and meshes, BSD-3-Clause, © Unitree Robotics (assets/g1/LICENSE).</div>
+  <div class="steps"><span>01 capture</span><span>02 calibrate (fiducials)</span><span>03 2D→3D lift + cube-first segmentation</span><span>04 IK retarget</span><span>05 four gates</span><span>06 package (LeRobot-v2 style)</span><span>07 mock post-train</span><span>08 matched evaluation</span><span>09 fake GR00T execution</span></div>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>01 · Human demonstration video (2D)</h2>
+      <div class="row">
+        <label class="mono" for="clipSel">clip</label><select id="clipSel"></select>
+        <button id="play">Play / pause</button>
+        <label class="mono" for="upload">or your video</label><input id="upload" type="file" accept="video/*">
+      </div>
+      <canvas id="cv2d" class="full" width="640" height="480"></canvas>
+      <div class="mono" id="calibHint" style="margin-top:6px"></div>
+    </section>
+    <section class="card">
+      <h2>02–03 · 2D → 3D reconstruction (camera, lift rays, tracks · white = ground truth)</h2>
+      <div class="row"><button id="record">Record 2D→3D side-by-side (WebM)</button><span class="mono" id="reconInfo"></span></div>
+      <div id="recon3d" class="v3d"></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>04–06 · Quality gates and dataset</h2>
+      <div class="row">
+        <button class="primary" id="processAll">Process all 30 clips</button><span class="mono" id="progress"></span>
+        <select id="dsSource" aria-label="Dataset source"><option value="human">human-derived</option><option value="scripted">scripted control</option><option value="shuffled">shuffled negative</option></select>
+        <button id="exportDs" disabled>Export dataset JSON</button>
+      </div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>clip</th><th>status</th><th>reasons</th><th>order</th><th>rest err mm</th><th>fid px</th></tr></thead>
+        <tbody id="gates"></tbody>
+      </table></div>
+    </section>
+    <section class="card">
+      <h2>07 · Mock post-training (next-cube model, gradient descent on NLL)</h2>
+      <div class="row"><button class="primary" id="train" disabled>Train 3 arms</button></div>
+      <canvas id="loss" class="full" width="640" height="220"></canvas>
+      <pre id="theta"></pre>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>08 · Matched evaluation · 30 held-out seeds (9000–9029, disjoint from demo layouts)</h2>
+      <div class="row">
+        <label class="mono" for="evalNoise">noise</label>
+        <select id="evalNoise"><option value="0">zero</option><option value="1" selected>nominal</option><option value="2">degraded ×2</option><option value="3">stress ×3</option></select>
+        <button class="primary" id="evaluate" disabled>Run evaluation</button>
+      </div>
+      <table>
+        <thead><tr><th>arm</th><th>cubes /90</th><th>full /30</th><th>drops</th><th>retries</th><th>mean s</th><th>falls</th><th>order ≠ base</th></tr></thead>
+        <tbody id="evalBody"></tbody>
+      </table>
+      <pre id="diffs"></pre>
+    </section>
+    <section class="card">
+      <h2>09 · Fake GR00T executing the task (held-out seed)</h2>
+      <div class="row">
+        <select id="execArm" aria-label="Policy"><option value="base">base checkpoint</option><option value="human" selected>human-adapted</option><option value="scripted">scripted-adapted</option></select>
+        <label class="mono" for="execSeed">seed</label><input id="execSeed" type="number" value="9000" style="width:90px">
+        <button class="primary" id="exec">Run</button><span class="mono" id="execStatus"></span>
+      </div>
+      <div id="robot3d" class="v3d"></div>
+    </section>
+  </div>
+</main>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script src="core/physics.js"></script>
+<script src="core/world.js"></script>
+<script src="core/robot.js"></script>
+<script src="core/fake-groot.js"></script>
+<script src="core/runner.js"></script>
+<script src="core/raster.js"></script>
+<script src="core/human-demo.js"></script>
+<script src="core/lift3d.js"></script>
+<script src="core/h2r.js"></script>
+<script src="assets/g1/g1-model.js"></script>
+<script src="core/g1.js"></script>
+<script src="ui/viewer.js"></script>
+<script src="ui/recon-view.js"></script>
+<script src="ui/pipeline.js"></script>
+</body>
+</html>
