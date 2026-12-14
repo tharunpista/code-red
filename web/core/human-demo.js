@@ -153,6 +153,6 @@
     return img;
   }
 
-  CR.demo = { FPS, IMG, CAMERA, FIDUCIALS, RGB, LAYOUTS, LAYOUT_SEED_BASE, camera, makeClip, renderFrame };
+  CR.demo = { FPS, IMG, CAMERA, FIDUCIALS, RGB, LAYOUTS, LAYOUT_SEED_BASE, camera, makeClip, renderFrame, drawScene };
   if (typeof module !== 'undefined') module.exports = CR;
 })();

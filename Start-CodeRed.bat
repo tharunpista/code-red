@@ -20,5 +20,18 @@ if not exist "node_modules\electron\dist\electron.exe" (
   )
 )
 
+rem Dataset export (View > Dataset export) needs Python packages; set them up once, if Python is installed.
+if not exist "tools\groot_export\.venv\Scripts\python.exe" (
+  where python >nul 2>nul
+  if errorlevel 1 (
+    echo Python not found: the app runs, but "Generate dataset" needs Python 3 from https://python.org
+  ) else (
+    echo First run: setting up Python for the dataset export, this takes a minute...
+    python -m venv tools\groot_export\.venv
+    tools\groot_export\.venv\Scripts\python.exe -m pip install -q -r tools\groot_export\requirements.txt
+    if errorlevel 1 echo Python setup failed; "Generate dataset" will say what is missing.
+  )
+)
+
 call npm start
 if errorlevel 1 pause

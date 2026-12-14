@@ -1,2 +1,4 @@
 node_modules/
 data/
+tools/groot_export/.venv/
+__pycache__/

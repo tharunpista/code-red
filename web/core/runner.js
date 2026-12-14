@@ -52,7 +52,7 @@
       world: applyLayout(W().makeWorld(seed), opts.layout),
       robot: RB().makeRobot(),
       policy: opts.policy || G().createPolicy({ seed: (seed ^ 0x5bd1e995) >>> 0, residual: opts.policyResidual, theta: opts.theta || null }),
-      rows: [],
+      rows: [], scene: [],
       plan: G().parseInstruction(opts.instruction),
       queue: [], events: [], latencies: [], policyCalls: 0, lastCall: null,
       prevGrip: { left: 0, right: 0 }, grasps: {}, pendingRelease: new Set(),
@@ -244,6 +244,8 @@
       'observation.state': [...r.q.left, ...r.q.right, r.grip.left, r.grip.right].map(round),
       action: action.map(round),
     });
+    // object poses per row, kept apart from rows so the LeRobot row schema stays unchanged
+    ep.scene.push(Object.fromEntries(ep.world.cubes.map((c) => [c.color, [c.pos.x, c.pos.y, c.pos.z].map(round)])));
   }
 
   function result(ep) {
@@ -256,7 +258,7 @@
       grasps: ep.events.filter((e) => e.type === 'grasp').length, misses: ep.events.filter((e) => e.type === 'miss').length,
       meanLatencyMs: lat.length ? +(lat.reduce((a, b) => a + b, 0) / lat.length).toFixed(3) : 0,
       events: ep.events,
-      ...(ep.opts.record ? { rows: ep.rows } : {}),
+      ...(ep.opts.record ? { rows: ep.rows, scene: ep.scene } : {}),
     };
   }
 

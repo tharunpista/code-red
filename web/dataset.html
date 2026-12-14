@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CODE RED // Dataset export</title>
+<style>
+:root{--bg:#0a0d0d;--panel:#111817;--panel2:#17201e;--line:#2b3935;--ink:#e8f0e9;--muted:#899690;--lime:#baf56c;--cyan:#72dfe0;--red:#ff7067;--amber:#f2d98b}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+button,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:6px 10px;min-height:34px}
+button{cursor:pointer}button.primary{background:var(--lime);color:#0a0d0d;border-color:var(--lime);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,tr:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+main{max-width:1500px;margin:auto;padding:20px 24px}
+header{display:flex;justify-content:space-between;align-items:end;gap:14px;margin-bottom:10px}h1{margin:4px 0;font-size:23px}
+.eyebrow,.mono{font:11px monospace;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.notice{border:1px solid #6b5a2a;background:#1c1a10;color:var(--amber);padding:9px 13px;border-radius:4px;margin-bottom:12px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.stat b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:14px;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px}
+.card h2{margin:0 0 9px;font:600 11px monospace;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.tablewrap{max-height:520px;overflow:auto}
+table{width:100%;border-collapse:collapse;font:12px monospace}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--panel)}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel2)}tbody tr.sel{background:#203027}
+.ok{color:var(--lime)}.bad{color:var(--red)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.views canvas{width:100%;display:block;border-radius:4px;background:#0b100f;image-rendering:pixelated;aspect-ratio:4/3}
+.cap{font:11px monospace;color:var(--muted);margin:5px 0 0}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px}.row input{flex:1;accent-color:var(--lime)}
+.t{font:12px monospace;color:var(--muted);min-width:70px;text-align:right}
+svg.chart{width:100%;height:200px;display:block}svg.chart text{fill:var(--muted);font:11px monospace}
+.key{display:flex;gap:14px;flex-wrap:wrap;font:11px monospace;color:var(--muted);margin-top:4px}.key i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px}
+.gates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.gate{background:var(--panel2);border-radius:4px;padding:8px;font-size:12px}.gate b{display:block;font:600 12px monospace;margin-bottom:3px}
+pre{font:12px/1.45 monospace;color:var(--muted);margin:0;white-space:pre;overflow:auto;max-height:320px;background:var(--panel2);padding:10px;border-radius:4px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 80px;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+.bar div{height:10px;background:var(--line);border-radius:2px;overflow:hidden}.bar div i{display:block;height:100%;background:var(--lime)}
+.bar span:last-child{text-align:right;font:12px monospace}
+.gen{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.gen .cap{margin:0;max-width:520px}
+.gen .cap.err{color:var(--red)}
+@media (max-width:1050px){.grid,.grid2{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.gates{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><div class="eyebrow">H2R-SORT · saved data · GR00T LeRobot v2.1 + Isaac Lab HDF5</div><h1>Dataset export</h1></div>
+    <div class="gen"><span class="cap" id="genstatus" role="status"></span><button class="primary" id="generate">Generate dataset</button><a class="mono" href="pipeline.html" style="color:var(--cyan)">open pipeline →</a></div>
+  </header>
+  <div class="notice"><b>SYNTHETIC.</b> These are the 30 synthetic human demo clips from the pipeline view, run through the real pipeline code and saved to <code>data/export/</code>. Raw clip and ground truth → processed 2D→3D reconstruction → gate results → 20 Hz G1 supervision in GR00T and Isaac Lab formats. The robot camera is the pipeline's raster camera with stick arms, not an Isaac Sim render.</div>
+
+  <div class="card" id="empty" hidden><h2>No dataset yet</h2><p>Press <b>Generate dataset</b> (top right). It runs the pipeline on all 30 demo clips, writes <code>data/export/</code> and validates it, which takes about a minute.</p><p class="cap" id="emptyerr"></p></div>
+
+  <div id="app" hidden>
+  <div class="stats" id="stats"></div>
+  <div class="grid">
+    <div class="card"><h2>Clips · rejected clips are saved but kept out of training</h2>
+      <div class="tablewrap"><table><thead><tr><th>clip</th><th>layout</th><th>status</th><th>episode</th></tr></thead><tbody id="clips"></tbody></table></div>
+    </div>
+    <div class="card"><h2 id="title">Clip</h2>
+      <div class="views">
+        <div><canvas id="human" width="320" height="240"></canvas><p class="cap" id="humancap"></p></div>
+        <div><canvas id="robot" width="320" height="240"></canvas><p class="cap" id="robotcap"></p></div>
+      </div>
+      <div class="row"><button class="primary" id="play">Play</button><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time"><span class="t" id="time">0.00 s</span></div>
+      <h2 style="margin-top:14px">Gates</h2><div class="gates" id="gates"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>Raw → processed: hand position across the table (x, m)</h2><svg class="chart" id="chand"></svg>
+      <div class="key"><span><i style="background:#899690"></i>ground truth (raw clip)</span><span><i style="background:#72dfe0"></i>reconstructed 2D→3D (processed)</span></div></div>
+    <div class="card"><h2>Robot supervision · <select id="joint" aria-label="Joint"></select></h2><svg class="chart" id="cjoint"></svg>
+      <div class="key"><span><i style="background:#baf56c"></i>action (command, 43-D slot)</span><span><i style="background:#899690"></i>observation.state (measured)</span></div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>Files · data/export/</h2><pre id="tree"></pre></div>
+    <div class="card"><h2>Isaac Lab · processed/isaaclab/dataset.hdf5</h2><pre id="h5"></pre></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>GR00T · meta/modality.json</h2><pre id="mod"></pre></div>
+    <div class="card"><h2>Validation · validation/report.json</h2><div id="vbars"></div><p class="cap" id="vnote"></p></div>
+  </div>
+  </div>
+</main>
+<script src="core/world.js"></script>
+<script src="core/robot.js"></script>
+<script src="core/raster.js"></script>
+<script src="core/human-demo.js"></script>
+<script src="core/robot-view.js"></script>
+<script src="ui/dataset.js"></script>
+</body>
+</html>

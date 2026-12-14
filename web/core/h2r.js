@@ -111,7 +111,7 @@
     gates.integrity = gateIntegrity(recon, rp.result.rows);
     const reasons = [...gates.physics.reasons, ...gates.integrity.reasons];
     const lineage = { clip_id: clip.clipId, source_frames: [targets[0].graspFrame, targets[targets.length - 1].releaseFrame], timestamps: [recon.timestamps[0], recon.timestamps[recon.timestamps.length - 1]], calibration: recon.calibration, carry_height_prior_m: L().CARRY_HEIGHT_PRIOR };
-    return { ...base, accepted: reasons.length === 0, reasons, gates, targets, order, lineage, events: rp.result.events, rows: rp.result.rows };
+    return { ...base, accepted: reasons.length === 0, reasons, gates, targets, order, lineage, events: rp.result.events, rows: rp.result.rows, scene: rp.result.scene };
   }
 
   function buildDataset(processedList, source) {
