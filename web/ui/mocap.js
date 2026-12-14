@@ -1,6 +1,7 @@
 // Body + hand mocap page: plays a real video (sample, file or webcam) and runs two MediaPipe models on
 // each frame (CPU): Pose Landmarker (33 body keypoints) and Hand Landmarker (21 per hand). It draws the
 // 2D keypoints on the frame and a live 3D skeleton: body in metres around the hips, hands attached at the wrists.
+import { openCamera, cameraError } from './camera.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FilesetResolver, HandLandmarker, PoseLandmarker } from '../../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
@@ -210,10 +211,10 @@ function playUrl(url, label, credit) {
 
 async function useWebcam() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    stream = (await openCamera()).stream;
   } catch (err) {
     $('s-status').textContent = 'no webcam';
-    $('credit').textContent = 'Webcam unavailable: ' + err.message;
+    $('credit').textContent = cameraError(err);
     return;
   }
   video.removeAttribute('src');

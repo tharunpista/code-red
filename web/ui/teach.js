@@ -1,5 +1,6 @@
 // Teach page: webcam/video -> MediaPipe hand -> demonstrations on a virtual table -> learned skill (CR.teach)
 // -> the simulated G1 executes the skill in the physics sim. Core logic lives in web/core/teach.js.
+import { openCamera, cameraError } from './camera.js';
 import { FilesetResolver, HandLandmarker } from '../../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
 
 const T = CR.teach, W = CR.world;
@@ -111,9 +112,9 @@ function trackLoop() {
 // ---- sources ----
 async function useWebcam() {
   try {
-    state.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    state.stream = (await openCamera()).stream;
   } catch (err) {
-    return setStatus('Webcam unavailable: ' + err.message);
+    return setStatus(cameraError(err));
   }
   video.removeAttribute('src');
   video.srcObject = state.stream;

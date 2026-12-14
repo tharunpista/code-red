@@ -43,3 +43,12 @@ test('Inspire fingers curl with grip and coupled joints follow their mimic multi
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   assert.ok(d(tip(closed), palm(closed)) < d(tip(open), palm(open)), 'closing moves the fingertips toward the palm');
 });
+
+test('g1: an arm hint moves the whole arm (elbow out sideways) while the hand stays on target', () => {
+  const G = globalThis.CR.g1, target = { x: 0.25, y: 0.95, z: 0.25 }, side = 'left';
+  const elbowOf = (q) => { const t = G.fk({ ...G.stanceQ(), ...q })[`${side}_elbow_link`]; return { x: t[3], y: t[7], z: t[11] }; };
+  const plain = G.solveArm(side, target, null, 80);
+  const hinted = G.solveArm(side, target, null, 80, 2e-3, { upper: { x: 1, y: -0.3, z: 0.1 }, fore: { x: 0, y: -0.2, z: 1 } });
+  assert.ok(hinted.err < 4e-3, `hand error ${hinted.err}`);
+  assert.ok(elbowOf(hinted.q).x > elbowOf(plain.q).x + 0.05, 'elbow follows the operator out to the side');
+});

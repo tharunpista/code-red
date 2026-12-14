@@ -150,12 +150,12 @@
     }
 
     // The real 7-DoF G1 arm follows the sim's grasp point (IK warm-started from the last frame).
-    function syncG1(robot, world) {
+    function syncG1(robot, world, hints) {
       const q = G.stanceQ();
       for (const arm of RB.ARMS) {
         const ee = RB.fk(arm, robot.q[arm]).ee;
         // warm-started from the last frame (6 iterations, 4 mm is invisible); the very first frame solves fully
-        const sol = G.solveArm(arm, ee, armQ[arm], armQ[arm] ? 6 : 80, 4e-3);
+        const sol = G.solveArm(arm, ee, armQ[arm], armQ[arm] ? 6 : 80, 4e-3, hints && hints[arm]);
         armQ[arm] = Object.fromEntries(G.armNames(arm).map((n) => [n, sol.q[n]]));
         Object.assign(q, armQ[arm]);
         const held = world.cubes.find((c) => c.heldBy === arm);
@@ -196,7 +196,7 @@
         cubeMeshes[i].position.set(c.pos.x, c.pos.y, c.pos.z);
         if (c.rot) cubeMeshes[i].quaternion.set(c.rot.x, c.rot.y, c.rot.z, c.rot.w); // physics orientation
       });
-      syncG1(ep.robot, ep.world);
+      syncG1(ep.robot, ep.world, ep.armHint); // armHint: the Human arm view's elbow/forearm directions
       const active = ep.lastCall && ep.lastCall.meta.task && ep.lastCall.meta.task.arm;
       for (const side of ['left', 'right']) handMat[side].emissive.setHex(side === active ? ACTIVE_GLOW : 0x000000);
       if (ep.lastCall !== lastCall) {

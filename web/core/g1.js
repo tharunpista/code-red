@@ -107,27 +107,32 @@
   // Arm IK: weighted damped least squares on all 7 joints. Rows: grasp point -> target (metres), finger axis ->
   // fingerGoal direction, and posture (shoulder roll/yaw neutral, elbow near rest). The soft rows are relaxed in
   // ATTEMPTS order only when they would cost reach, so the grasp point always wins.
-  function solveArm(side, target, qInit, iters = 40, tol = 2e-3) {
+  // hint (optional, teleop): { upper, fore } unit directions of the operator's upper arm and forearm in the world
+  // frame. The elbow is then pulled onto the upper-arm line and the fingers along the forearm, posture rows off.
+  function solveArm(side, target, qInit, iters = 40, tol = 2e-3, hint = null) {
     let best = null;
     for (const [wDir, wPose] of ATTEMPTS) {
-      const r = solveWeighted(side, target, qInit, iters, wDir, wPose);
+      const r = solveWeighted(side, target, qInit, iters, wDir, hint ? 0 : wPose, hint);
       if (!best || r.err < best.err) best = r;
       if (best.err < tol) break;
     }
     return best;
   }
 
-  function solveWeighted(side, target, qInit, iters, wDir, wPose) {
+  function solveWeighted(side, target, qInit, iters, wDir, wPose, hint) {
     const names = armNames(side), seed = Object.fromEntries(names.map((n) => [n, /elbow/.test(n) ? ELBOW_REST : 0]));
     const q = { ...stanceQ(), ...seed, ...(qInit || {}) };
-    const tgt = [target.x, target.y, target.z], fx = fingerGoal(side, tgt);
+    const tgt = [target.x, target.y, target.z], fx = hint ? norm([hint.fore.x, hint.fore.y, hint.fore.z]) : fingerGoal(side, tgt);
+    const elbowGoal = hint && upperArmGoal(side, hint.upper), wElbow = 5 * wDir;
     const [roll, yaw, elbow] = ['shoulder_roll', 'shoulder_yaw', 'elbow'].map((n) => `${side}_${n}_joint`);
     const rows = () => {
       const T = armFk(side, q), g = graspPoint(side, T), f = fingerDir(side, T), p = palmNormal(side, T);
       // palm faces inboard (toward the body midline) so the fingers wrap the cube from the outside
       const sx = -Math.sign(CR.robot ? CR.robot.SHOULDER[side].x : side === 'left' ? 1 : -1), ir = Math.hypot(1, PALM_ROLL);
       const inward = [sx / ir, -PALM_ROLL / ir, 0]; // palm faces inboard and partly down, so the finger row lies flatter
-      return [tgt[0] - g[0], tgt[1] - g[1], tgt[2] - g[2], wDir * (fx[0] - f[0]), wDir * (fx[1] - f[1]), wDir * (fx[2] - f[2]), wDir * (inward[0] - p[0]), wDir * (inward[1] - p[1]), wDir * (inward[2] - p[2]), -wPose * q[roll], -wPose * q[yaw], wPose * (ELBOW_REST - q[elbow])];
+      const rows = [tgt[0] - g[0], tgt[1] - g[1], tgt[2] - g[2], wDir * (fx[0] - f[0]), wDir * (fx[1] - f[1]), wDir * (fx[2] - f[2]), wDir * (inward[0] - p[0]), wDir * (inward[1] - p[1]), wDir * (inward[2] - p[2]), -wPose * q[roll], -wPose * q[yaw], wPose * (ELBOW_REST - q[elbow])];
+      if (elbowGoal) { const e = elbowPos(side, q); rows.push(wElbow * (elbowGoal[0] - e[0]), wElbow * (elbowGoal[1] - e[1]), wElbow * (elbowGoal[2] - e[2])); }
+      return rows;
     };
     dls(names, q, iters, rows);
     const g = graspPoint(side, armFk(side, q));
@@ -145,6 +150,23 @@
     let t = c.torso;
     for (const j of c.joints) t = j.type === 'fixed' ? mul(t, j.origin) : mul(mul(t, j.origin), axisMat(j.axis, q[j.name] || 0));
     return { [HAND_LINK[side]]: t };
+  }
+
+  // Elbow position from the arm chain up to the elbow joint; the goal sits on the operator's upper-arm line at the
+  // G1's own upper-arm length from its shoulder.
+  function elbowPos(side, q) {
+    armFk(side, q); // builds the cached chain
+    const c = armChains[side];
+    let t = c.torso;
+    for (const j of c.joints) { t = mul(mul(t, j.origin), axisMat(j.axis, q[j.name] || 0)); if (/elbow/.test(j.name)) break; }
+    return [t[3], t[7], t[11]];
+  }
+  const UPPER_LEN = {};
+  function upperArmGoal(side, dir) {
+    const s = SHOULDER_CACHE[side] || (SHOULDER_CACHE[side] = shoulder(side));
+    const L = UPPER_LEN[side] || (UPPER_LEN[side] = (() => { const e = elbowPos(side, stanceQ()); return Math.hypot(e[0] - s.x, e[1] - s.y, e[2] - s.z); })());
+    const d = norm([dir.x, dir.y, dir.z]);
+    return [s.x + d[0] * L, s.y + d[1] * L, s.z + d[2] * L];
   }
 
   // Fingers point horizontally away from the shoulder (toward the target), tilted slightly down.

@@ -1,6 +1,7 @@
 // Human arm page: webcam -> MediaPipe Pose (shoulders, elbows, wrists) + Hand (pinch) -> CR.teleop retargeting
 // -> teleop policy -> the normal physics episode with the G1. The runner queue is cleared every sim step,
 // so the robot always chases your latest arm pose (one 60 Hz step of control lag).
+import { openCamera, cameraError } from './camera.js';
 import { FilesetResolver, HandLandmarker, PoseLandmarker } from '../../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
 
 const TP = CR.teleop, RN = CR.runner, W = CR.world, R = CR.robot;
@@ -13,9 +14,12 @@ const $ = (id) => document.getElementById(id);
 const video = $('video'), overlay = $('overlay'), g2 = overlay.getContext('2d');
 const state = {
   poseLm: null, handLm: null, lastTime: -1, world: null, image: null,
-  calib: null, policy: null, ep: null, seed: 7001, viewer: null, acc: 0, last: 0,
+  calib: TP.defaultCalib(), policy: null, ep: null, seed: 7001, viewer: null, acc: 0, last: 0,
   target: { left: null, right: null }, closed: { left: false, right: false },
+  pinched: { left: false, right: false, table: false }, spaceGrip: false, tablePoint: null, restartAt: 0,
 };
+
+CR.humanArm = state; // read-only handle so a test harness can check what the page is tracking
 
 const setStatus = (msg) => ($('status').textContent = msg);
 
@@ -24,32 +28,47 @@ function newEpisode() {
   state.ep = RN.createEpisode(state.seed, { policy: state.policy, maxTime: TELEOP_MAX_TIME });
   state.target = { left: null, right: null };
   state.closed = { left: false, right: false };
+  state.spaceGrip = false;
+  state.tablePoint = null;
+  state.restartAt = 0;
   state.acc = 0;
 }
 
 // ---- tracking ----
 const pinchOf = (lm) => Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / Math.max(1e-6, Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y));
 
-// Each detected hand belongs to the nearer pose wrist in the image (15 = person's left, 16 = right).
-function pinches(image, hands) {
-  const out = { left: null, right: null };
-  hands.landmarks.forEach((lm) => {
-    const d = (i) => Math.hypot(image[i].x - lm[0].x, image[i].y - lm[0].y);
-    out[d(15) < d(16) ? 'left' : 'right'] = pinchOf(lm);
-  });
-  return out;
-}
-
+// Which arm drives each robot arm this frame: the hand detector when the hand is visible (accurate even when the
+// camera sees only head, shoulders and hands), else the full pose arm if it is inside the picture, else rest.
 function drive(world, image, hands) {
-  const p = pinches(image, hands);
-  for (const side of R.ARMS) {
-    state.closed[side] = TP.gripFrom(p[side], state.closed[side]);
-    const raw = state.calib && TP.retargetArm(world, state.calib, side);
-    if (raw) state.target[side] = TP.smooth(state.target[side], raw);
-    state.policy.set(side, state.target[side], state.closed[side] ? 1 : 0);
+  const byHand = TP.assignHands(image, hands.landmarks), size = { w: video.videoWidth || 640, h: video.videoHeight || 480 };
+  state.source = {};
+  if ($('mode').value === 'table') {
+    // one hand (your right if both are up) moves the robot hand over the table; the last point is kept if it drops out
+    const side = byHand.right ? 'right' : byHand.left ? 'left' : null, p = side && TP.tableTarget(image, byHand[side], size);
+    if (p) state.tablePoint = TP.smooth(state.tablePoint, p);
+    if (side) state.pinched.table = TP.gripFrom(pinchOf(byHand[side]), state.pinched.table);
+    state.source.table = p ? `your ${side} hand` : null;
+    state.ep.armHint = null;
+    $('m-left').textContent = state.source.table ? 'table control' : 'hand not in view';
+    $('m-right').textContent = state.source.table || '—';
+    return;
   }
-  $('m-left').textContent = state.calib ? (state.closed.left ? 'CLOSED' : 'open') : '—';
-  $('m-right').textContent = state.calib ? (state.closed.right ? 'CLOSED' : 'open') : '—';
+  for (const side of R.ARMS) {
+    const hand = byHand[side];
+    state.pinched[side] = TP.gripFrom(hand ? pinchOf(hand) : null, state.pinched[side]);
+    const seen = TP.armVisible(image, side);
+    if (seen) state.calib = TP.refineLength(state.calib, world, side);
+    const fromHand = hand && TP.handTarget(image, hand, side, size, state.calib);
+    state.source[side] = fromHand ? 'hand' : seen ? 'arm' : null;
+    const raw = fromHand || (seen ? TP.retargetArm(world, state.calib, side) : TP.restTarget(side));
+    if (raw) state.target[side] = TP.smooth(state.target[side], raw);
+    const hint = seen && TP.armHint(world, side), prev = state.ep.armHint && state.ep.armHint[side];
+    // a hidden arm drops its hint, so the G1 render relaxes to its normal posture
+    state.ep.armHint = { ...state.ep.armHint, [side]: hint ? (prev ? { upper: TP.smooth(prev.upper, hint.upper), fore: TP.smooth(prev.fore, hint.fore) } : hint) : null };
+  }
+  const label = (side) => (!state.source[side] ? 'not in view' : `following ${state.source[side]}${state.closed[side] ? ' · CLOSED' : ''}`);
+  $('m-left').textContent = label('left');
+  $('m-right').textContent = label('right');
 }
 
 function drawPose(image) {
@@ -82,6 +101,34 @@ function trackLoop() {
 }
 
 // ---- simulation ----
+// Every sim step: grab assist on = the hand is guided onto a nearby cube / over its bin and grips by itself;
+// off = your pinch (or Space) closes the hand.
+function commandArms(ep) {
+  const assist = $('assist').checked;
+  if ($('mode').value === 'table') {
+    const ee = Object.fromEntries(R.ARMS.map((a) => [a, R.fk(a, ep.robot.q[a]).ee]));
+    const cmd = TP.tableCommand(state.tablePoint, ep.world, ee, state.closed, assist);
+    for (const side of R.ARMS) {
+      const manual = !assist && side === cmd.active && (state.pinched.table || state.spaceGrip);
+      state.closed[side] = assist ? cmd[side].grip === 1 : manual;
+      state.policy.set(side, cmd[side].target, state.closed[side] ? 1 : 0);
+    }
+    return;
+  }
+  for (const side of R.ARMS) {
+    const user = state.target[side];
+    if (!user) continue;
+    if (assist) {
+      const out = TP.assistArm(side, user, R.fk(side, ep.robot.q[side]).ee, ep.world, state.closed[side]);
+      state.closed[side] = out.grip === 1;
+      state.policy.set(side, out.target, out.grip);
+    } else {
+      state.closed[side] = state.pinched[side] || state.spaceGrip;
+      state.policy.set(side, user, state.closed[side] ? 1 : 0);
+    }
+  }
+}
+
 function simLoop(now) {
   requestAnimationFrame(simLoop);
   const dt = Math.min(0.1, (now - (state.last || now)) / 1000);
@@ -90,13 +137,22 @@ function simLoop(now) {
   if (ep && !ep.done) {
     state.acc += dt;
     for (let n = 0; state.acc >= DT && !ep.done && n < MAX_STEPS_PER_FRAME; n++) {
+      commandArms(ep);
       ep.queue = []; // re-read the operator's latest target every step
       RN.stepEpisode(ep);
       state.acc -= DT;
     }
     const sorted = ep.world.cubes.filter((c) => W.cubeInBin(ep.world, c)).length;
     $('m-sorted').textContent = `${sorted} / ${ep.world.cubes.length}`;
-    if (ep.done) setStatus(ep.success ? 'All cubes sorted with your own arms! Press New layout to go again.' : `Episode ended: ${ep.failure}. Press New layout.`);
+    if (ep.done) {
+      setStatus(ep.success ? 'All cubes sorted! A new layout starts in 3 s.' : `Episode ended (${ep.failure}). A new layout starts in 3 s.`);
+      state.restartAt = now + 3000;
+    }
+  } else if (ep && ep.done && state.restartAt && now >= state.restartAt) {
+    state.restartAt = 0;
+    state.seed += 1;
+    newEpisode();
+    setStatus('New layout. Go!');
   }
   if (state.viewer && ep) state.viewer.sync(ep);
   if (state.viewer) state.viewer.render();
@@ -104,22 +160,22 @@ function simLoop(now) {
 
 // ---- controls ----
 async function useWebcam() {
-  let stream;
+  let cam;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    cam = await openCamera();
   } catch (err) {
-    return setStatus('Webcam unavailable: ' + err.message);
+    return setStatus(cameraError(err));
   }
-  video.srcObject = stream;
+  video.srcObject = cam.stream;
   await video.play();
   $('calibrate').disabled = false;
-  setStatus('Webcam on. Get your shoulders, elbows and hands in view, then press Calibrate.');
+  setStatus(`Webcam on (${cam.label}). Move your arms: the robot copies them. Sit back so your elbows and hands are in the picture. Calibrate (optional) measures your arm length.`);
 }
 
 function calibrate() {
   let left = CALIBRATE_S;
   $('calibrate').disabled = true;
-  setStatus('Hold both forearms forward, hands at chest height…');
+  setStatus('Hold still with both arms in view (shoulders, elbows, wrists)…');
   const tick = () => {
     $('countdown').textContent = left > 0 ? String(left) : '';
     if (left-- > 0) return setTimeout(tick, 1000);
@@ -127,7 +183,7 @@ function calibrate() {
     try {
       state.calib = TP.calibrate(state.world || []);
       state.target = { left: null, right: null };
-      setStatus('Calibrated. Move your hands: the robot follows. Pinch to grab, open to release.');
+      setStatus('Calibrated. The robot arm copies where your hand is relative to your shoulder: reach forward and down to the cubes. Pinch to grab, open to release.');
     } catch (err) {
       setStatus(err.message.replace('calibrate: ', 'Calibration failed: ') + '. Make sure both arms are in view and try again.');
     }
@@ -136,16 +192,21 @@ function calibrate() {
 }
 
 function bind() {
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.target.closest('button, input')) return;
+    e.preventDefault();
+    state.spaceGrip = !state.spaceGrip;
+  });
   $('webcam').onclick = useWebcam;
   $('calibrate').onclick = calibrate;
-  $('layout').onclick = () => { state.seed += 1; newEpisode(); setStatus(state.calib ? 'New layout. Go!' : 'New layout. Calibrate first.'); };
+  $('layout').onclick = () => { state.seed += 1; newEpisode(); setStatus('New layout. Go!'); };
 }
 
 async function boot() {
   bind();
   newEpisode();
   try {
-    state.viewer = await CR.viewer.init($('sim'), { camera: [0.38, 1.9, -0.5], target: [0, 0.76, 0.32] }); // above and behind the robot's shoulder
+    state.viewer = await CR.viewer.init($('sim'), { camera: [0, 1.75, -0.95], target: [0, 0.95, 0.3] }); // straight behind the robot: its left/right match your mirrored webcam
   } catch (err) {
     setStatus('3D view unavailable: ' + err.message);
   }

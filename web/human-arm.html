@@ -24,6 +24,7 @@
   button { background: #1b2326; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; font: inherit; cursor: pointer; }
   button.primary { background: var(--lime); color: #10140a; border-color: var(--lime); font-weight: 600; }
   button:disabled { opacity: .45; cursor: default; }
+  select { background: #1b2326; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
   .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
   .metric { background: #0e1214; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
   .metric label { display: block; font: 11px ui-monospace, monospace; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; }
@@ -37,7 +38,7 @@
 <main>
   <div class="kicker">H2R-Sort · full-body mocap → live robot arm control · physics simulation</div>
   <h1>Human arm</h1>
-  <div class="notice"><b>REAL TRACKING, SIMULATED ROBOT.</b> Your shoulders, elbows and wrists are tracked from the webcam by Google MediaPipe Pose, and your pinch by Hand Landmarker (both on this CPU). Each wrist's movement relative to its shoulder is scaled to the G1's arm length and drives the robot's hand target; the G1's 7-joint arm follows by inverse kinematics, and the robot, cubes and grasps run in the physics simulation. Your left arm drives the robot's left arm. Depth comes from a single camera and is the least accurate axis.</div>
+  <div class="notice"><b>REAL TRACKING, SIMULATED ROBOT.</b> Your shoulders, elbows and wrists are tracked from the webcam by Google MediaPipe Pose, and your pinch by Hand Landmarker (both on this CPU). Each wrist's position relative to its shoulder is scaled to the G1's arm length and becomes the robot's hand target, so the robot arm points the way yours does; the G1's 7-joint arm follows by inverse kinematics, and the robot, cubes and grasps run in the physics simulation. Your left arm drives the robot's left arm. Depth comes from a single camera and is the least accurate axis.</div>
   <div class="grid">
     <section class="card">
       <h2>You · webcam (mirrored)</h2>
@@ -46,16 +47,21 @@
         <button id="webcam" class="primary">Use webcam</button>
         <button id="calibrate" disabled>Calibrate (3 s)</button>
         <button id="layout">New layout</button>
+        <select id="mode" class="mono" title="Table control: your hand moves the robot hand over the table like a mouse (easiest). Mimic arms: the robot copies your whole arm.">
+          <option value="table" selected>Table control (easy pick)</option>
+          <option value="mimic">Mimic arms</option>
+        </select>
+        <label class="mono" title="Near a cube the robot hand is guided onto it and grips by itself; near the cube's own bin it is guided over it and lets go."><input type="checkbox" id="assist" checked> Grab assist</label>
       </div>
       <ol class="steps">
         <li>Sit or stand so your head, shoulders, elbows and hands are in view.</li>
-        <li>Press <b>Calibrate</b>, then hold both forearms forward, hands at chest height, until it says “calibrated”. That pose becomes the robot's ready pose.</li>
-        <li>Move a hand forward, down, left or right: the robot hand follows. <b>Pinch</b> thumb and index to close the robot's hand, open to release.</li>
-        <li>Pick a cube up and drop it into the bin of the same colour.</li>
+        <li>Sit back so your elbows and hands are in the picture: the robot starts copying your arms straight away (no calibration needed; <b>Calibrate</b> is optional and just measures your arm length).</li>
+        <li><b>Table control</b> (default): hold one hand up in view. Move it left/right to move the robot hand across the table; raise it to reach farther, lower it to come closer. <b>Mimic arms</b>: the robot copies your whole arm instead.</li>
+        <li>With <b>Grab assist</b> on (default), just bring the robot hand near a cube: it lines up, grips and lifts by itself. Carry it toward the bin of the same colour and it lets go over the bin. With it off, <b>pinch</b> (or press <b>Space</b>) to close the hand.</li>
       </ol>
     </section>
     <section class="card">
-      <h2>G1 · over-the-shoulder view · physics simulation</h2>
+      <h2>G1 · seen from behind (matches your mirrored webcam) · physics simulation</h2>
       <div id="sim"></div>
       <div class="metrics">
         <div class="metric"><label>tracking</label><b id="m-track">—</b></div>
